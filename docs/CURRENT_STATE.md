@@ -4,7 +4,7 @@ As of 2026-10-23. Scope: the lost Calculator repository, surviving Netlify deplo
 
 ## What exists now
 
-The old path `C:\Users\Carlos\Documents\3d-print-cost-calculator` is absent. The user confirms loss of the drive containing later local Git work. The active recovery checkout is `C:\Users\Carlos\Documents\ChatGPT\Additive Craftsman`. A private remote was created at https://github.com/AdditiveCraftsman/print-shop-calculator. Remote creation is verified; transfer status must be verified separately with Git.
+The old path `C:\Users\Carlos\Documents\3d-print-cost-calculator` is absent. The user confirms loss of the drive containing later local Git work. The active recovery checkout is `C:\Users\Carlos\Documents\ChatGPT\Additive Craftsman`. The private remote is https://github.com/AdditiveCraftsman/print-shop-calculator. Recovery commit `83f7b75` was successfully pushed to main after initial checkpoint `e58b014`; this is a new recovery history, not the lost commit graph. Documentation reconciliation follows that first upload.
 
 The complete public HTML was recovered unchanged to [archive/netlify/2026-10-23/index.html](../archive/netlify/2026-10-23/index.html). Provenance and hash are in [archive/README.md](../archive/README.md). It contains inline presentation, calculations, DOM handling and localStorage in one file. Its closing tags are intact. It has no referenced external script or stylesheet.
 
@@ -66,6 +66,6 @@ No `npm run build` was run: the lost build script/package were not recovered, an
 
 ## Findings and next gate
 
-Verified deviations: suffixed/invalid time becomes zero; fixed overhead is per-part in one batch interpretation and per-order in the other; per-input cost lines do not reconcile directly to batch totals. The prototype has raw, unversioned download-first backup, shallow state import, no schema migrations, no Job Packet, no external acquisition and no calibration.
+Verified deviations: suffixed/invalid time becomes zero; fixed overhead is per-part in one batch interpretation and per-order in the other; per-input cost lines do not reconcile directly to batch totals. The prototype has raw, unversioned download-first backup, shallow state import, no schema migrations, no Job Packet, no external acquisition and no calibration. Source inspection also shows imported quote createdAt/batchMode/qty interpolated into history innerHTML without escaping or schema validation; use safe DOM rendering and validated imports in reconstruction. This import risk was inspected, not exercised against browser data.
 
 The current knowledge system separates those facts from desired behavior. [FEATURE_STATUS.md](FEATURE_STATUS.md) maps requirements to evidence. [ROADMAP.md](ROADMAP.md) prioritizes the rebuild gate. Do not keep searching Netlify's currently visible single deploy as if it contained missing modular sources; further recovery requires another artifact or account/source.

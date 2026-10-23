@@ -12,7 +12,7 @@ Saved quote summaries contain createdAt (locale string), customerPays, netTarget
 
 ## Actual prototype backup
 
-At archived lines 791–815: export creates a Blob/download named `print-cost-backup.json` of raw state. Import reads a selected JSON file and performs `{ ...defaults, ...JSON.parse(text) }`, assigns it, then syncs/renders. There is no version envelope, type tag, clipboard backup, editable textarea, schema validation or migration. A later rendering failure can occur after state replacement; a catch alert does not make the operation atomic. Do not use this import on valuable data as a validation test.
+At archived lines 791–815: export creates a Blob/download named `print-cost-backup.json` of raw state. Import reads a selected JSON file and performs `{ ...defaults, ...JSON.parse(text) }`, assigns it, then syncs/renders. There is no version envelope, type tag, clipboard backup, editable textarea, schema validation or migration. A later rendering failure can occur after state replacement; a catch alert does not make the operation atomic. History rendering also interpolates imported createdAt/batchMode/qty directly into innerHTML; jobName alone is escaped. Reconstruction must combine validation with safe DOM output. Do not use this import on valuable data as a validation test.
 
 Summary-copy uses clipboard with alert fallback; it is a human-readable quote, **not backup JSON**. Do not count it as clipboard backup support.
 

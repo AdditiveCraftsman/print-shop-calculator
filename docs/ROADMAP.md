@@ -12,8 +12,8 @@ This is a recovery-to-rebuild sequence, not a promise to ship every historic ide
 - [x] Create private AdditiveCraftsman/print-shop-calculator repository.
 - [x] Run native characterization tests and local browser checks; document defects separately from intended behavior.
 - [x] Establish charter, business/interchange rules, status matrix, ADR, runbook and this roadmap.
-- [ ] Verify all recovery files are backed up to GitHub, with matching local/remote commit.
-- [ ] Reconcile final docs, links, archive hash and tracked file inventory before handoff.
+- [x] Push recovery commit 83f7b75 to GitHub main (initial upload succeeded); verify final documentation revision separately.
+- [x] Reconcile docs with recovered source and check local links; final revision preserves archive hash.
 
 Further artifacts to preserve **if available**, without making them indefinite blockers: the user's accessible single-file HTML for hash/diff comparison; prior downloaded backups; copies on other devices; any separate Scheduler packet examples; exported documents. The retained deployment does not contain the later core/app/styles recovery. Do not claim that loss has been reversed.
 
@@ -42,6 +42,6 @@ Customer quote/export formatting, secondary backup files and calibration are can
 
 ## Immediate next three priorities
 
-1. Finish the GitHub backup and verify it.
-2. Approve the explicit economic contract and select the smallest rebuild architecture using the audit.
-3. Reconstruct and validate core pricing/data safety before adding catalogs, AI or operational extras.
+1. Resolve remaining economic policy questions and select the smallest rebuild architecture using the audit.
+2. Reconstruct and validate core pricing, time inputs and clear batch/overhead behavior.
+3. Add safe versioned data portability and reproducible browser/build/deploy checks before catalogs, AI or operational extras.
