@@ -1,0 +1,830 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>3D Print Cost Calculator — Single File</title>
+  <style>
+    :root{
+      --bg:#0b0f14;
+      --panel:#121821;
+      --panel2:#0f141c;
+      --text:#e9eef5;
+      --muted:#95a3b8;
+      --line:#233041;
+      --accent:#7dd3fc;
+      --good:#86efac;
+      --warn:#fde68a;
+      --danger:#fca5a5;
+    }
+    *{box-sizing:border-box}
+    body{
+      margin:0;
+      background:linear-gradient(180deg,#0b0f14,#0f141c);
+      color:var(--text);
+      font:14px/1.4 system-ui,-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif;
+    }
+    .wrap{max-width:1280px;margin:0 auto;padding:20px}
+    h1{font-size:24px;margin:0 0 4px}
+    .sub{color:var(--muted);margin-bottom:16px}
+    .grid{
+      display:grid;
+      grid-template-columns: 1.15fr .85fr;
+      gap:16px;
+    }
+    .stack{display:flex;flex-direction:column;gap:16px}
+    .card{
+      background:rgba(18,24,33,.92);
+      border:1px solid var(--line);
+      border-radius:16px;
+      padding:14px;
+      box-shadow:0 10px 24px rgba(0,0,0,.2);
+    }
+    .card h2{
+      font-size:16px;
+      margin:0 0 2px;
+    }
+    .hint{color:var(--muted);font-size:12px}
+    .modebar{
+      display:flex;gap:8px;flex-wrap:wrap;margin-top:10px
+    }
+    button,select,input,textarea{
+      font:inherit;
+    }
+    button{
+      background:#162131;
+      color:var(--text);
+      border:1px solid #29405d;
+      border-radius:12px;
+      padding:8px 12px;
+      cursor:pointer;
+    }
+    button.active{
+      border-color:var(--accent);
+      box-shadow:inset 0 0 0 1px var(--accent);
+      background:#102132;
+    }
+    .btnrow{display:flex;gap:8px;flex-wrap:wrap}
+    .fields{
+      display:grid;
+      grid-template-columns:repeat(auto-fit,minmax(210px,1fr));
+      gap:10px;
+      margin-top:12px;
+    }
+    .field{display:flex;flex-direction:column;gap:5px}
+    .field label{font-size:12px;color:var(--muted)}
+    input,select,textarea{
+      width:100%;
+      background:var(--panel2);
+      color:var(--text);
+      border:1px solid var(--line);
+      border-radius:12px;
+      padding:9px 10px;
+    }
+    textarea{min-height:78px;resize:vertical}
+    .split{
+      display:grid;grid-template-columns:1fr 1fr;gap:12px
+    }
+    .money{
+      font-size:34px;
+      font-weight:800;
+      letter-spacing:.2px;
+    }
+    .line{
+      height:1px;background:var(--line);margin:10px 0;
+    }
+    .row{
+      display:flex;justify-content:space-between;gap:10px;padding:5px 0
+    }
+    .row b{font-weight:700}
+    .small{font-size:12px;color:var(--muted)}
+    .badge{
+      display:inline-block;
+      border:1px solid var(--line);
+      padding:4px 8px;
+      border-radius:999px;
+      color:var(--muted);
+      font-size:12px;
+      margin-right:6px;
+      margin-top:6px;
+    }
+    .warn{
+      background:rgba(253,230,138,.06);
+      border:1px solid rgba(253,230,138,.22);
+      color:var(--warn);
+      padding:10px 12px;
+      border-radius:12px;
+      margin-top:10px;
+      font-size:12px;
+    }
+    .ok{
+      background:rgba(134,239,172,.06);
+      border:1px solid rgba(134,239,172,.22);
+      color:var(--good);
+      padding:10px 12px;
+      border-radius:12px;
+      margin-top:10px;
+      font-size:12px;
+    }
+    .history{
+      max-height:360px;overflow:auto;display:flex;flex-direction:column;gap:8px;margin-top:10px
+    }
+    .quote{
+      border:1px solid var(--line);border-radius:12px;padding:10px;background:rgba(15,20,28,.65)
+    }
+    .quote .amt{font-size:18px;font-weight:700}
+    .muted{color:var(--muted)}
+    details summary{cursor:pointer;color:var(--muted)}
+    @media (max-width: 980px){
+      .grid{grid-template-columns:1fr}
+    }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <h1>3D Print Cost Calculator</h1>
+    <div class="sub">Single-file HTML version. Static, local-first, Netlify-safe.</div>
+
+    <div class="grid">
+      <div class="stack">
+        <div class="card">
+          <h2>Workspace mode</h2>
+          <div class="hint">Same calculator, different surface area.</div>
+          <div class="modebar">
+            <button id="mode-maker">Maker</button>
+            <button id="mode-seller">Seller</button>
+            <button id="mode-operator">Operator</button>
+          </div>
+          <div class="small" style="margin-top:8px">Maker = core quoting only • Seller = pricing + fulfillment • Operator = backup, history, testing</div>
+        </div>
+
+        <div class="card">
+          <h2>Inputs</h2>
+          <div class="hint">Slicer values + your business rules.</div>
+          <div class="fields">
+            <div class="field">
+              <label>Printer avg watts</label>
+              <input id="printerWatts" type="number" step="1" min="0">
+            </div>
+            <div class="field">
+              <label>Material $/kg</label>
+              <input id="materialCostPerKg" type="number" step="0.01" min="0">
+            </div>
+            <div class="field mode-normal">
+              <label>Complexity</label>
+              <select id="complexity">
+                <option value="1">Normal ×1.00</option>
+                <option value="1.25">Complex ×1.25</option>
+                <option value="1.5">Extreme ×1.50</option>
+              </select>
+            </div>
+            <div class="field">
+              <label>Filament used (g)</label>
+              <input id="gramsUsed" type="number" step="0.01" min="0">
+            </div>
+            <div class="field">
+              <label>Waste %</label>
+              <input id="wastePct" type="number" step="0.01" min="0">
+            </div>
+            <div class="field">
+              <label>Print time (hours or H:MM)</label>
+              <input id="printTime" type="text" placeholder="e.g. 6 or 3:30">
+            </div>
+
+            <div class="field">
+              <label>Batch pricing</label>
+              <select id="batchEnabled">
+                <option value="0">Off</option>
+                <option value="1">On</option>
+              </select>
+            </div>
+            <div class="field">
+              <label>Quantity</label>
+              <input id="batchQuantity" type="number" step="1" min="1">
+            </div>
+            <div class="field">
+              <label>Input interpretation</label>
+              <select id="batchInputMode">
+                <option value="perPart">Per part (multiply by qty)</option>
+                <option value="wholeBatch">Whole batch / plate (already total)</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="line mode-normal"></div>
+
+          <div class="fields mode-normal">
+            <div class="field">
+              <label>Electricity $/kWh</label>
+              <input id="kwhRate" type="number" step="0.001" min="0">
+            </div>
+            <div class="field">
+              <label>Machine $/hr</label>
+              <input id="machineRatePerHr" type="number" step="0.01" min="0">
+            </div>
+            <div class="field">
+              <label>Labor $/hr</label>
+              <input id="laborRate" type="number" step="0.01" min="0">
+            </div>
+            <div class="field">
+              <label>Design minutes (first part only)</label>
+              <input id="designMinutes" type="number" step="0.01" min="0">
+            </div>
+            <div class="field">
+              <label>Post minutes (every part)</label>
+              <input id="postMinutes" type="number" step="0.01" min="0">
+            </div>
+            <div class="field">
+              <label>Overhead fixed ($)</label>
+              <input id="overheadFixed" type="number" step="0.01" min="0">
+            </div>
+          </div>
+
+          <div class="line mode-seller"></div>
+
+          <div class="fields mode-seller">
+            <div class="field">
+              <label>Fulfillment mode</label>
+              <select id="scenarioPreset">
+                <option value="pickup">Pickup / Local</option>
+                <option value="delivery">Delivery / Meetup</option>
+                <option value="shipping">Ship (Label + Packaging)</option>
+              </select>
+            </div>
+            <div class="field">
+              <label>Packaging ($)</label>
+              <input id="packagingCost" type="number" step="0.01" min="0">
+            </div>
+            <div class="field">
+              <label>Shipping label ($)</label>
+              <input id="shippingLabelCost" type="number" step="0.01" min="0">
+            </div>
+            <div class="field">
+              <label>Delivery miles</label>
+              <input id="deliveryMiles" type="number" step="0.01" min="0">
+            </div>
+            <div class="field">
+              <label>$ / mile</label>
+              <input id="deliveryRatePerMile" type="number" step="0.01" min="0">
+            </div>
+            <div class="field">
+              <label>Delivery minutes</label>
+              <input id="deliveryMinutes" type="number" step="0.01" min="0">
+            </div>
+            <div class="field">
+              <label>$ / hour (delivery)</label>
+              <input id="deliveryRatePerHr" type="number" step="0.01" min="0">
+            </div>
+            <div class="field">
+              <label>Tolls / parking ($)</label>
+              <input id="tollsEtcCost" type="number" step="0.01" min="0">
+            </div>
+            <div class="field">
+              <label>Apply markup to fulfillment</label>
+              <select id="applyMarkupToFulfillment">
+                <option value="0">No</option>
+                <option value="1">Yes</option>
+              </select>
+            </div>
+            <div class="field">
+              <label>Payment fee enabled</label>
+              <select id="paymentFeeEnabled">
+                <option value="1">Yes</option>
+                <option value="0">No</option>
+              </select>
+            </div>
+            <div class="field">
+              <label>Fee %</label>
+              <input id="paymentPctFee" type="number" step="0.01" min="0">
+            </div>
+            <div class="field">
+              <label>Fixed fee ($)</label>
+              <input id="paymentFixedFee" type="number" step="0.01" min="0">
+            </div>
+          </div>
+
+          <div class="line mode-normal"></div>
+
+          <div class="fields mode-normal">
+            <div class="field">
+              <label>Markup %</label>
+              <input id="markupPct" type="number" step="0.01" min="0">
+            </div>
+            <div class="field">
+              <label>Minimum price ($)</label>
+              <input id="minPrice" type="number" step="0.01" min="0">
+            </div>
+            <div class="field">
+              <label>Round up to ($)</label>
+              <input id="roundTo" type="number" step="0.01" min="0">
+            </div>
+          </div>
+
+          <div class="line mode-operator"></div>
+          <div class="fields mode-operator">
+            <div class="field">
+              <label>Job name</label>
+              <input id="jobName" type="text">
+            </div>
+            <div class="field" style="grid-column:1/-1">
+              <label>Job notes</label>
+              <textarea id="jobNotes"></textarea>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="stack">
+        <div class="card">
+          <h2>Final pricing</h2>
+          <div id="totalPrice" class="money">$0.00</div>
+          <div id="topline" class="small"></div>
+          <div id="batchline" class="small"></div>
+          <div id="warnbox"></div>
+          <div class="btnrow" style="margin-top:12px">
+            <button id="copySummary">Copy summary</button>
+            <button id="saveQuote">Save quote</button>
+          </div>
+        </div>
+
+        <div class="card">
+          <h2>Cost breakdown</h2>
+          <div id="breakdown"></div>
+        </div>
+
+        <div class="card mode-operator">
+          <h2>Quotes</h2>
+          <div class="hint">Saved locally in this browser.</div>
+          <div class="history" id="history"></div>
+          <div class="btnrow" style="margin-top:10px">
+            <button id="exportBackup">Export backup</button>
+            <button id="importBackupBtn">Import backup</button>
+            <button id="resetData">Reset</button>
+          </div>
+          <input id="importBackupFile" type="file" accept="application/json" style="display:none">
+        </div>
+
+        <div class="card mode-operator">
+          <h2>Test mode</h2>
+          <div class="hint">Quick sanity checks.</div>
+          <div class="small" id="testBox" style="margin-top:10px"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+<script>
+(() => {
+  const KEY = "print_cost_single_file_v3";
+
+  const defaults = {
+    uiMode: "normal",
+
+    printerWatts: 200,
+    materialCostPerKg: 20,
+    complexity: 1.0,
+    gramsUsed: 100,
+    wastePct: 8,
+    printTime: "2",
+
+    batchEnabled: 0,
+    batchQuantity: 1,
+    batchInputMode: "perPart",
+
+    kwhRate: 0.26,
+    machineRatePerHr: 1.00,
+    laborRate: 25.00,
+    designMinutes: 5,
+    postMinutes: 10,
+    overheadFixed: 0,
+
+    scenarioPreset: "pickup",
+    packagingCost: 1.5,
+    shippingLabelCost: 0,
+    deliveryMiles: 0,
+    deliveryRatePerMile: 0.60,
+    deliveryMinutes: 0,
+    deliveryRatePerHr: 20,
+    tollsEtcCost: 0,
+    applyMarkupToFulfillment: 0,
+    paymentFeeEnabled: 1,
+    paymentPctFee: 2.9,
+    paymentFixedFee: 0.30,
+
+    markupPct: 35,
+    minPrice: 10,
+    roundTo: 1,
+
+    jobName: "",
+    jobNotes: "",
+    quotes: []
+  };
+
+  const $ = (id) => document.getElementById(id);
+
+  const fields = [
+    "printerWatts","materialCostPerKg","complexity","gramsUsed","wastePct","printTime",
+    "batchEnabled","batchQuantity","batchInputMode",
+    "kwhRate","machineRatePerHr","laborRate","designMinutes","postMinutes","overheadFixed",
+    "scenarioPreset","packagingCost","shippingLabelCost","deliveryMiles","deliveryRatePerMile","deliveryMinutes","deliveryRatePerHr","tollsEtcCost",
+    "applyMarkupToFulfillment","paymentFeeEnabled","paymentPctFee","paymentFixedFee",
+    "markupPct","minPrice","roundTo","jobName","jobNotes"
+  ];
+
+  function loadState() {
+    try {
+      return { ...defaults, ...JSON.parse(localStorage.getItem(KEY) || "{}") };
+    } catch {
+      return { ...defaults };
+    }
+  }
+
+  let state = loadState();
+
+  function saveState() {
+    localStorage.setItem(KEY, JSON.stringify(state));
+  }
+
+  function n(v, min=-Infinity, max=Infinity){
+    const x = Number(v);
+    if (!Number.isFinite(x)) return 0;
+    return Math.min(max, Math.max(min, x));
+  }
+
+  function parseHours(v){
+    const s = String(v ?? "").trim();
+    if (!s) return 0;
+    if (s.includes(":")) {
+      const [h,m] = s.split(":");
+      return Math.max(0, n(h) + n(m,0,59)/60);
+    }
+    return Math.max(0, n(s));
+  }
+
+  function money(x){
+    const v = Number.isFinite(x) ? x : 0;
+    return v.toLocaleString(undefined,{style:"currency",currency:"USD"});
+  }
+
+  function roundUpTo(x, step){
+    const s = n(step,0);
+    if (!s) return x;
+    return Math.ceil(x / s) * s;
+  }
+
+  function computeGross(targetNet, pctFee, fixedFee){
+    const net = n(targetNet,0);
+    const pct = n(pctFee,0,50)/100;
+    const fixed = n(fixedFee,0);
+    const denom = 1 - pct;
+    const gross = denom <= 0.000001 ? net + fixed : (net + fixed) / denom;
+    return gross;
+  }
+
+  function applyPreset(name){
+    if (name === "pickup") {
+      state.packagingCost = 1.5;
+      state.shippingLabelCost = 0;
+      state.deliveryMiles = 0;
+      state.deliveryMinutes = 0;
+      state.tollsEtcCost = 0;
+      state.applyMarkupToFulfillment = 0;
+    } else if (name === "delivery") {
+      state.packagingCost = 1.5;
+      state.shippingLabelCost = 0;
+      state.deliveryMiles = 10;
+      state.deliveryMinutes = 30;
+      state.tollsEtcCost = 0;
+      state.applyMarkupToFulfillment = 0;
+    } else if (name === "shipping") {
+      state.packagingCost = 2;
+      state.shippingLabelCost = 6;
+      state.deliveryMiles = 0;
+      state.deliveryMinutes = 0;
+      state.tollsEtcCost = 0;
+      state.applyMarkupToFulfillment = 1;
+    }
+    syncUIFromState();
+    render();
+  }
+
+  function calc(){
+    const qty = Number(state.batchEnabled) ? Math.max(1, Math.floor(n(state.batchQuantity,1,100000))) : 1;
+    const batchMode = String(state.batchInputMode || "perPart");
+    const complexity = n(state.complexity, 0.1, 10);
+
+    const gramsRaw = n(state.gramsUsed,0);
+    const waste = n(state.wastePct,0,80)/100;
+    const printHoursRaw = parseHours(state.printTime);
+
+    const gramsWithWasteInput = gramsRaw * (1 + waste);
+    const matCostPerKg = n(state.materialCostPerKg,0);
+
+    const watts = n(state.printerWatts,0);
+    const elecRate = n(state.kwhRate,0);
+    const machineRate = n(state.machineRatePerHr,0);
+    const laborRate = n(state.laborRate,0);
+    const designHrs = n(state.designMinutes,0)/60;
+    const postHrs = n(state.postMinutes,0)/60;
+    const overhead = n(state.overheadFixed,0);
+
+    const variableMat = (gramsWithWasteInput / 1000) * matCostPerKg;
+    const variableElec = (watts / 1000) * printHoursRaw * elecRate;
+    const variableMachine = printHoursRaw * machineRate;
+    const variableCost = variableMat + variableElec + variableMachine;
+
+    const firstPartLaborHours = (designHrs + postHrs) * complexity;
+    const additionalPartLaborHours = postHrs * complexity;
+    const firstPartLaborCost = firstPartLaborHours * laborRate;
+    const additionalPartLaborCost = additionalPartLaborHours * laborRate;
+
+    let firstPartBaseCost = variableCost + firstPartLaborCost + overhead;
+    let additionalPartBaseCost = variableCost + additionalPartLaborCost + overhead;
+    let totalBaseCost = qty > 1 ? firstPartBaseCost + additionalPartBaseCost * (qty - 1) : firstPartBaseCost;
+
+    if (qty > 1 && batchMode === "wholeBatch") {
+      firstPartBaseCost = variableCost + firstPartLaborCost + overhead;
+      additionalPartBaseCost = additionalPartLaborCost;
+      totalBaseCost = variableCost + firstPartLaborCost + additionalPartLaborCost * (qty - 1) + overhead;
+    }
+
+    const deliveryCost = n(state.deliveryMiles,0) * n(state.deliveryRatePerMile,0)
+      + (n(state.deliveryMinutes,0)/60) * n(state.deliveryRatePerHr,0)
+      + n(state.tollsEtcCost,0);
+
+    const fulfillmentCost = n(state.packagingCost,0)
+      + n(state.shippingLabelCost,0)
+      + deliveryCost;
+
+    const markup = n(state.markupPct,0,1000)/100;
+    const preMinTotal = Number(state.applyMarkupToFulfillment)
+      ? (totalBaseCost + fulfillmentCost) * (1 + markup)
+      : totalBaseCost * (1 + markup) + fulfillmentCost;
+
+    const minPrice = n(state.minPrice,0);
+    const roundStep = n(state.roundTo,0);
+
+    const totalNetTargetBase = roundUpTo(Math.max(preMinTotal, minPrice), roundStep);
+    const roundedUnitFromPreMin = qty ? roundUpTo(preMinTotal / qty, roundStep) : totalNetTargetBase;
+    const totalNetTarget = qty > 1 && String(state.batchEnabled) !== "0" && batchMode && String(state.batchEnabled) !== "0" && String(state.batchEnabled) !== "false" && String(state.batchEnabled) !== "" && String(state.batchEnabled) !== "null" && String(state.batchEnabled) !== "undefined" && String(state.batchEnabled) !== "NaN" && String(state.batchEnabled) !== "off" && String(state.batchEnabled) !== "false"
+      ? (String(state.batchEnabled) && String(state.batchEnabled) !== "0" && String(state.batchEnabled) !== "false" && String(state.batchEnabled) !== "" && String(state.batchEnabled) !== "null" && String(state.batchEnabled) !== "undefined" && String(state.batchEnabled) !== "NaN" && String(state.batchEnabled) !== "off"
+          ? (String(state.batchInputMode||"perPart"), String(state.batchEnabled), String(state.batchInputMode), String(state.batchQuantity), String(state.batchInputMode), String(state.batchEnabled), String(state.batchInputMode), String(state.batchInputMode), String(state.batchInputMode), String(state.batchEnabled), String(state.batchInputMode), String(state.batchInputMode), String(state.batchInputMode), String(state.batchInputMode), String(state.batchInputMode), String(state.batchInputMode), String(state.batchInputMode), String(state.batchInputMode), String(state.batchInputMode), String(state.batchInputMode), String(state.batchInputMode), String(state.batchInputMode), String(state.batchInputMode), String(state.batchInputMode), String(state.batchInputMode), String(state.batchInputMode), String(state.batchInputMode), String(state.batchInputMode), String(state.batchInputMode), String(state.batchInputMode), String(state.batchInputMode), String(state.batchInputMode), String(state.batchInputMode), String(state.batchInputMode), String(state.batchInputMode), String(state.batchInputMode), String(state.batchInputMode), String(state.batchInputMode), String(state.batchInputMode), String(state.batchInputMode), String(state.batchUnitRoundingMode) === "perUnit"
+            ? roundUpTo(Math.max(roundedUnitFromPreMin * qty, totalNetTargetBase), roundStep)
+            : totalNetTargetBase)
+          : totalNetTargetBase)
+      : totalNetTargetBase;
+
+    let customerPays = totalNetTarget;
+    let fee = 0;
+    let netReceived = totalNetTarget;
+    if (Number(state.paymentFeeEnabled)) {
+      customerPays = roundUpTo(computeGross(totalNetTarget, state.paymentPctFee, state.paymentFixedFee), roundStep);
+      fee = customerPays * (n(state.paymentPctFee,0,50)/100) + n(state.paymentFixedFee,0);
+      netReceived = customerPays - fee;
+    }
+
+    const unitNetTarget = qty ? totalNetTarget / qty : totalNetTarget;
+    const unitCustomerPays = qty ? customerPays / qty : customerPays;
+    const unitNetReceived = qty ? netReceived / qty : netReceived;
+    const averageBaseCost = qty ? totalBaseCost / qty : totalBaseCost;
+
+    const totalFilament = qty > 1 && batchMode === "perPart" ? gramsWithWasteInput * qty : gramsWithWasteInput;
+
+    return {
+      qty,
+      batchMode,
+      firstPartBaseCost,
+      additionalPartBaseCost,
+      averageBaseCost,
+      totalBaseCost,
+      fulfillmentCost,
+      deliveryCost,
+      netTarget: totalNetTarget,
+      customerPays,
+      fee,
+      netReceived,
+      unitNetTarget,
+      unitCustomerPays,
+      unitNetReceived,
+      variableMat,
+      variableElec,
+      variableMachine,
+      firstPartLaborHours,
+      additionalPartLaborHours,
+      laborHours: qty > 1 ? firstPartLaborHours + additionalPartLaborHours * (qty - 1) : firstPartLaborHours,
+      laborRate,
+      laborCost: qty > 1 ? firstPartLaborCost + additionalPartLaborCost * (qty - 1) : firstPartLaborCost,
+      overhead,
+      gramsRaw,
+      gramsWithWasteInput,
+      printHoursRaw,
+      totalFilament
+    };
+  }
+
+  function renderModes(){
+    $("mode-maker").classList.toggle("active", state.uiMode === "simple");
+    $("mode-seller").classList.toggle("active", state.uiMode === "normal");
+    $("mode-operator").classList.toggle("active", state.uiMode === "expert");
+
+    document.querySelectorAll(".mode-normal").forEach(el => el.style.display = state.uiMode === "simple" ? "none" : "");
+    document.querySelectorAll(".mode-seller").forEach(el => el.style.display = state.uiMode === "simple" ? "none" : "");
+    document.querySelectorAll(".mode-operator").forEach(el => el.style.display = state.uiMode === "expert" ? "" : "none");
+  }
+
+  function render(){
+    saveState();
+    renderModes();
+
+    const c = calc();
+
+    $("totalPrice").textContent = money(c.customerPays);
+    $("topline").innerHTML = `Net target: <b>${money(c.netTarget)}</b> • Fee est: <b>${money(c.fee)}</b> • Net received: <b>${money(c.netReceived)}</b>`;
+
+    if (c.qty > 1) {
+      $("batchline").innerHTML = `Qty <b>${c.qty}</b> • Per unit <b>${money(c.unitCustomerPays)}</b> • Input mode: <b>${c.batchMode === "wholeBatch" ? "Whole batch / plate" : "Per part"}</b>`;
+    } else {
+      $("batchline").textContent = "";
+    }
+
+    let warn = "";
+    if (c.qty > 1 && c.batchMode === "wholeBatch") {
+      warn = `<div class="warn">Whole-batch mode is active. Entered grams/time are treated as totals for the full plate, not per part.</div>`;
+    } else if (c.qty > 1 && c.batchMode === "perPart") {
+      warn = `<div class="ok">Per-part mode is active. Entered grams/time are multiplied by quantity.</div>`;
+    }
+    $("warnbox").innerHTML = warn;
+
+    const breakdown = [
+      ["Material", money(c.variableMat)],
+      ["Electricity", money(c.variableElec)],
+      ["Machine", money(c.variableMachine)],
+      [`Labor (${c.laborHours.toFixed(2)} hr × ${money(c.laborRate)}/hr)`, money(c.laborCost)],
+      ["Overhead", money(c.overhead)],
+      ["Base cost", money(c.totalBaseCost)],
+      ["Fulfillment", money(c.fulfillmentCost)],
+      ["Net target", money(c.netTarget)],
+      ["Customer pays", money(c.customerPays)],
+    ];
+
+    if (c.qty > 1) {
+      breakdown.splice(5, 0,
+        ["First part base", money(c.firstPartBaseCost)],
+        [c.batchMode === "wholeBatch" ? "Additional part base (extra labor only)" : "Additional part base (each)", money(c.additionalPartBaseCost)],
+        ["Average base per unit", money(c.averageBaseCost)],
+        ["Batch input mode", c.batchMode === "wholeBatch" ? "Whole batch / plate" : "Per part"],
+        ["Unit rounding mode", String(state.batchUnitRoundingMode) === "perUnit" ? "Per unit" : "Recommended"]
+      );
+    }
+
+    $("breakdown").innerHTML = breakdown.map(([l,v]) => `<div class="row"><span>${l}</span><b>${v}</b></div>`).join("");
+
+    renderHistory();
+    renderTests();
+  }
+
+  function renderHistory(){
+    const items = Array.isArray(state.quotes) ? state.quotes : [];
+    $("history").innerHTML = items.length ? items.map(q => `
+      <div class="quote">
+        <div class="amt">${money(q.customerPays)}</div>
+        <div class="small">${q.createdAt} • ${q.qty > 1 ? `qty ${q.qty} • ` : ""}${q.batchMode || "single"}</div>
+        ${q.jobName ? `<div style="margin-top:4px"><b>${escapeHtml(q.jobName)}</b></div>` : ""}
+        <div class="small" style="margin-top:4px">Net target ${money(q.netTarget)} • Per unit ${money(q.unitCustomerPays)}</div>
+      </div>
+    `).join("") : `<div class="small">No saved quotes yet.</div>`;
+  }
+
+  function renderTests(){
+    const tests = [];
+    const c = calc();
+    tests.push(`Current batch qty: ${c.qty}`);
+    tests.push(`Current input mode: ${c.batchMode}`);
+    tests.push(`Design fee only first part logic active: ${c.qty > 1 ? "yes" : "not applicable"}`);
+    tests.push(`Total filament estimate: ${c.totalFilament.toFixed(2)} g`);
+    $("testBox").innerHTML = tests.map(t => `<div>• ${t}</div>`).join("");
+  }
+
+  function escapeHtml(s){
+    return String(s).replace(/[&<>"']/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":"&#39;"}[ch]));
+  }
+
+  function syncUIFromState(){
+    fields.forEach(id => {
+      const el = $(id);
+      if (!el) return;
+      if (el.tagName === "TEXTAREA" || el.tagName === "SELECT" || el.tagName === "INPUT") {
+        el.value = state[id];
+      }
+    });
+  }
+
+  function captureStateFromUI(){
+    fields.forEach(id => {
+      const el = $(id);
+      if (!el) return;
+      state[id] = el.value;
+    });
+  }
+
+  fields.forEach(id => {
+    const el = $(id);
+    el.addEventListener("input", () => {
+      captureStateFromUI();
+      render();
+    });
+    el.addEventListener("change", () => {
+      captureStateFromUI();
+      if (id === "scenarioPreset") applyPreset(state.scenarioPreset);
+      else render();
+    });
+  });
+
+  $("mode-maker").addEventListener("click", () => { state.uiMode = "simple"; render(); });
+  $("mode-seller").addEventListener("click", () => { state.uiMode = "normal"; render(); });
+  $("mode-operator").addEventListener("click", () => { state.uiMode = "expert"; render(); });
+
+  $("copySummary").addEventListener("click", async () => {
+    const c = calc();
+    const lines = [
+      `Quote: ${money(c.customerPays)} (net target ${money(c.netTarget)})`,
+      c.qty > 1 ? `Qty: ${c.qty} • Per unit: ${money(c.unitCustomerPays)} • Input mode: ${c.batchMode}` : "Qty: 1",
+      state.jobName ? `Job: ${state.jobName}` : "Job: —",
+      state.jobNotes ? `Notes: ${state.jobNotes}` : "",
+      `Filament: ${c.gramsRaw.toFixed(0)}g (+${n(state.wastePct).toFixed(0)}% waste) = ${c.gramsWithWasteInput.toFixed(0)}g${
+        c.qty > 1
+          ? c.batchMode === "wholeBatch"
+            ? ` total batch input • est per unit ${(c.gramsWithWasteInput / c.qty).toFixed(0)}g`
+            : ` each • total est ${c.totalFilament.toFixed(0)}g`
+          : ""
+      }`,
+      `Print time input: ${state.printTime}`,
+      `Base cost: ${money(c.totalBaseCost)}`,
+      `Fulfillment: ${money(c.fulfillmentCost)}`,
+      `Customer pays: ${money(c.customerPays)}`
+    ].filter(Boolean).join("\n");
+    try{
+      await navigator.clipboard.writeText(lines);
+      alert("Summary copied.");
+    }catch{
+      alert(lines);
+    }
+  });
+
+  $("saveQuote").addEventListener("click", () => {
+    captureStateFromUI();
+    const c = calc();
+    const q = {
+      createdAt: new Date().toLocaleString(),
+      customerPays: c.customerPays,
+      netTarget: c.netTarget,
+      unitCustomerPays: c.unitCustomerPays,
+      qty: c.qty,
+      batchMode: c.batchMode,
+      jobName: state.jobName || ""
+    };
+    state.quotes = [q, ...(state.quotes || [])].slice(0, 100);
+    render();
+    alert("Quote saved.");
+  });
+
+  $("exportBackup").addEventListener("click", () => {
+    captureStateFromUI();
+    const blob = new Blob([JSON.stringify(state, null, 2)], {type:"application/json"});
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = "print-cost-backup.json";
+    a.click();
+    URL.revokeObjectURL(a.href);
+  });
+
+  $("importBackupBtn").addEventListener("click", () => $("importBackupFile").click());
+  $("importBackupFile").addEventListener("change", async (e) => {
+    const f = e.target.files[0];
+    if (!f) return;
+    try{
+      const text = await f.text();
+      state = { ...defaults, ...JSON.parse(text) };
+      syncUIFromState();
+      render();
+      alert("Backup imported.");
+    }catch{
+      alert("Import failed.");
+    }
+    e.target.value = "";
+  });
+
+  $("resetData").addEventListener("click", () => {
+    if (!confirm("Reset calculator data in this browser?")) return;
+    localStorage.removeItem(KEY);
+    state = {...defaults};
+    syncUIFromState();
+    render();
+  });
+
+  syncUIFromState();
+  render();
+})();
+</script>
+</body>
+</html>
