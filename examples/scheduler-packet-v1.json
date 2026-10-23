@@ -1,0 +1,18 @@
+{
+  "version": 1,
+  "source": "scheduler",
+  "job": {
+    "jobName": "Example whole-plate job",
+    "jobNotes": "Synthetic interoperability fixture; not a real Scheduler export.",
+    "printerId": "printer-example",
+    "materialId": "material-example",
+    "gramsInput": 200,
+    "printTimeInput": "2h30m",
+    "wastePct": 8,
+    "batchEnabled": true,
+    "quantity": 4,
+    "batchInputMode": "wholeBatch",
+    "designMinutes": 10,
+    "postMinutes": 5
+  }
+}

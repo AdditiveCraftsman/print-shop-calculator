@@ -1,49 +1,52 @@
-# Testing, recovery and deployment runbook
+# Development, validation and release runbook
 
-Current stage is recovery. Read CURRENT_STATE.md for actual results and limits; do not use historic commands as proof of files that no longer exist.
+## Runtime and commands
 
-## Local recovery tools
-
-From the checkout root:
+Node >=22; npm lockfile committed. Browser test dependency is dev-only @playwright/test 1.64.1. Application runtime has no external dependencies. Validated Windows shell: Node 24.20.0/npm.cmd 11.19.0. PowerShell execution policy need not change; use npm.cmd.
 
 ```powershell
-node --version
-npm.cmd --version
-git --version
+npm.cmd ci
+npm.cmd run dev
 npm.cmd test
-npm.cmd run preview:recovered
+npm.cmd run build
+npm.cmd run test:browser
 ```
 
-Verified environment: Node 24.20.0, npm.cmd 11.19.0, Git 2.56.0.windows.2. Recovery package requires Node >=22 and has no external dependencies; no npm install is needed. PowerShell may block npm.ps1, so use npm.cmd. No system execution-policy change is required by this workflow.
+`npm.cmd run check` runs test → build → browser sequentially. Browser checks always target generated dist, so build before running test:browser alone. Development/preview default to 127.0.0.1:4173; use PORT to change. Do not kill an unrelated process to free a port.
 
-The preview listens on http://127.0.0.1:8766/, serves the archived page at / and /index.html, returns 204 for favicon and 404 for other paths. It does not serve .git or private repository files. Stop with Ctrl+C when finished. If the port is already occupied, inspect the owner; do not kill an unrelated process.
+Windows tests use installed msedge by default. Linux/macOS use Playwright Chromium; install with `npx playwright install chromium` (CI uses `--with-deps`). PLAYWRIGHT_CHANNEL can choose an installed compatible channel. Config covers desktop 1280×900 and mobile 390×844 with touch emulation. This is one Chromium family, not three independent browser engines.
 
-The archive uses its historic storage key in a localhost origin, separate from production. Do not test import/reset against valuable browser state. Never infer that HTML recovery also recovered browser-local settings/quotes.
+scripts/test-browser.mjs owns a direct Node server child on 4174, waits for its readiness message, runs the Playwright CLI and cleans up that child. It does not reuse unrelated servers. This avoids the Windows shell process-tree shutdown stall observed in the first test-runner attempt. [Playwright's configuration documentation](https://playwright.dev/docs/test-configuration) describes the runner options.
 
-## Checkpoint and remote backup
+Native tests cover pure economics/data/storage and unchanged archive integrity/behavior. Browser tests use fresh isolated contexts, mocked denied clipboard, explicit test confirmations, safe-rendering payloads, synthetic backups and corrupt storage. No real user storage or OS clipboard is used. Test images and failure traces are ignored under recovery-screenshots and test-results; do not commit data-bearing artifacts.
 
-Inspect `git status --short` and the diff, including untracked files. Exclude personal data, credentials and screenshots containing account information. Stage only reviewed paths. Commit before meaningful changes, without resetting/discarding user work. This recovery began with checkpoint `e58b014` containing the context intake.
+## Build authority
 
-The local sandbox may require elevated permission for .git writes; request that permission rather than routing around it. A safe.directory exception should be scoped to this checkout and command when needed, not a blanket global trust change. No global Git identity was changed; the initial checkpoint used per-command Codex identity to disclose machine authorship.
+index.html and src/{core.js,data.js,app.js,styles.css} are authoritative. scripts/build.mjs verifies that its absolute output is the checkout's dist directory, removes that generated directory, and copies only application assets. dist is ignored. Do not place user data in dist or hand-edit generated files.
 
-Remote: https://github.com/AdditiveCraftsman/print-shop-calculator.git (private). Creation was authorized by the user. Verify the actual remote branch/commit after upload; an empty GitHub repository is not a backup. Never force-push recovery history. If CLI authentication is unavailable, use an authorized connected GitHub file/commit workflow or ask for normal sign-in; do not extract browser credentials.
+`npm.cmd run preview` serves built output. Both servers restrict requests to index.html and simple src JS/CSS names; .git, backups, archive and docs are not served. Netlify publishes dist only, so repository history/test artifacts never become website content.
 
-## Recovery evidence checks
+## Checkpoint and backup
 
-`npm.cmd test` verifies 20 cases including SHA-256, inline JavaScript syntax and deterministic calculations using an in-memory observation hook and DOM/storage stubs. Known-gap tests are explicitly named. Preserve the archive's bytes; .gitattributes disables text conversion for it. Do not update the expected hash merely to make a modified archive pass.
+Inspect git status/diff and checkpoint before meaningful changes. Reconstruction started from clean `406e848`, which remains the recovery checkpoint. Preserve archived bytes; original Netlify SHA-256 is in archive/README.md. Do not force-push/discard user changes. Sandbox Git metadata/network operations may require escalation; request it rather than routing around permissions. Use command-scoped safe.directory when the sandbox Windows account differs; no global trust exception is needed.
 
-Browser procedure on local preview: defaults, Maker/Seller/Operator visibility and unchanged total, per-part quantity 3, whole-batch quantity 3, invalid/suffixed time behavior, reload and console errors. Record gaps as findings. The current manual observations do not exercise clipboard/import/reset or provide mobile QA. A rebuilt release needs those checks with isolated fixtures and automated coverage where meaningful.
+Remote is private AdditiveCraftsman/print-shop-calculator. Commit reviewed source/docs/tests/lockfile only; verify remote SHA after push. A remote repository is not backed up merely because it exists. No credentials or real quotes belong in commits/examples.
 
-## Netlify recovery
+## Data safety and recovery
 
-Public URL: https://print-shop-calculator.netlify.app/. Retained immutable deployment permalink: https://69d14cfa678561c286c839ac--print-shop-calculator.netlify.app/.
+Production and localhost browser storage are separate. Clipboard-first backup is the portable transfer method. New localStorage key is print-shop-calculator:v1; old print_cost_single_file_v3 is read-only to migration. Corrupt/future data pauses autosave and exposes original raw JSON under Operator. Keep that original before importing anything. See INTERCHANGE.md for schema/bounds and exact replacement behavior.
 
-Signed-in inspection path: project Deploys → retained deploy → file browser. Current evidence is one index.html, Netlify Drop, no linked Git repository. Check developer settings only read-only during recovery. Do not connect the new repository or publish a replacement without an implementation task and verified release output.
+Ordinary edits can remain in memory if autosave fails; copy a backup before closing. Import validation and persistence must succeed before a new in-memory workspace is applied. Do not test reset/import with valuable state. Legacy per-unit rounding or unknown fields reject for review rather than being silently dropped.
 
-Any further downloaded artifact needs origin, retrieval date, deploy ID if known, byte size/hash, and classification as source/generated/history. Do not assume a newer download is newer source simply because the retrieval happened later.
+## Netlify release procedure
 
-## Future production build/deploy gate
+Existing site https://print-shop-calculator.netlify.app/ is still the historical Drop deploy. It is not connected by this reconstruction task. netlify.toml for a future release sets:
 
-The recovery package has no build script and there is no netlify.toml. `npm run build`, dist regeneration and compiled-app deployment are therefore **not currently available**. A prior report claimed node scripts/build.mjs → dist with Netlify npm run build; that configuration must be reconstructed or recovered, not presumed.
+- Build command: `npm test && npm run build`.
+- Publish: `dist`.
+- Build Node: 22; functions/backend: none.
+- Security headers: nosniff, referrer policy, self-hosted script/style CSP; no inline executable scripts.
 
-Once architecture is selected: document development command, tests, supported runtime, dependency/lockfile policy, production build if any, publish directory and asset routing. Prefer a generated dist policy with source authoritative. Test a clean build without deleting user data or arbitrary computed paths. Align package scripts, build output and Netlify config; verify served artifacts and deployed reload. Retain rollback and user data migration procedures. No deploy should be called production-ready merely because existing characterization tests pass.
+Before release: npm ci; npm run check; inspect diff/status, archive hash and data migration; verify CI; obtain the intended deployment task. Publishing/linking the existing Netlify site is separate from local reconstruction.
+
+After deployment: verify successful HTTP/assets, console, all modes, one single and both batch types, reload, clipboard fallback, backup copies, intended headers, and old-data migration on a safe copy. Check the actual Netlify runtime; local Node 24 does not prove Node 22 behavior. Never claim remote CI/deployed readiness from local checks alone. Retain the old deploy permalink `69d14cfa678561c286c839ac--print-shop-calculator.netlify.app` for historical rollback, not as the v0.1 release URL.

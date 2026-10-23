@@ -1,71 +1,57 @@
-# Current state and recovery history
+# Current state — reconstructed baseline v0.1
 
-As of 2026-10-23. Scope: the lost Calculator repository, surviving Netlify deployment, conversation evidence, and new recovery repository. No feature fixes or production changes have been made.
+Date: 2026-10-23. The user authorized reconstruction and a build audit after recovery. This is new source reconstructed from surviving behavior and requirements, **not the lost original modular repository**. No live Netlify settings/deployment were changed.
 
-## What exists now
+## Source and architecture
 
-The old path `C:\Users\Carlos\Documents\3d-print-cost-calculator` is absent. The user confirms loss of the drive containing later local Git work. The active recovery checkout is `C:\Users\Carlos\Documents\ChatGPT\Additive Craftsman`. The private remote is https://github.com/AdditiveCraftsman/print-shop-calculator. Recovery commit `83f7b75` was successfully pushed to main after initial checkpoint `e58b014`; this is a new recovery history, not the lost commit graph. Documentation reconciliation follows that first upload.
-
-The complete public HTML was recovered unchanged to [archive/netlify/2026-10-23/index.html](../archive/netlify/2026-10-23/index.html). Provenance and hash are in [archive/README.md](../archive/README.md). It contains inline presentation, calculations, DOM handling and localStorage in one file. Its closing tags are intact. It has no referenced external script or stylesheet.
-
-## Netlify account inspection
-
-Read-only dashboard inspection after the user signed in:
-
-- Project: `print-shop-calculator`; site ID `0caf370e-269f-4b1c-af60-65bb81520d72`.
-- [Deploys](https://app.netlify.com/projects/print-shop-calculator/deploys) showed one retained deployment: `69d14cfa678561c286c839ac`.
-- Published April 4, 2026; dashboard displayed 1:40 PM. Treat that as dashboard display time, not a verified conversion to the user's timezone.
-- Deployment method: Netlify Drop. File browser showed exactly one file, `index.html`, 29.8 KB (30,508 bytes downloaded).
-- [Deploy detail](https://app.netlify.com/projects/print-shop-calculator/deploys/69d14cfa678561c286c839ac) showed initialization/build/deploy/cleanup skipped, post-processing complete.
-- [Developer settings](https://app.netlify.com/projects/print-shop-calculator/configuration/developer-settings) said `Current repository: Not linked`.
-- The same page displayed automatic deploy deletion after 90 days. That does not prove older calculator deploys ever existed or were deleted. Only one retained deploy was visible.
-- No project settings, Git linkage, deploy lock, publishing controls or production files were changed.
-
-GitHub repository search `user:AdditiveCraftsman calculator` returned only the newly created private recovery repository. This is a scoped search, not proof that no differently named repository, other account, backup or detached commit exists.
-
-## Historical sequence and evidence confidence
-
-| Phase | Evidence | Confidence/limit |
-| --- | --- | --- |
-| Single-file prototype and repeated patches | Current recovered HTML plus conversation | Source confirms the single-file design and an overgrown batch rounding expression |
-| Broken/truncated local prototype | Historic report of a 1,052-line file ending mid-expression | That specific file is unavailable; recovered Netlify file is complete |
-| Modular recovery | Historic report of core.js/app.js/styles.css, tests, build.mjs and dist | Files unavailable; cannot verify behavior or parity |
-| Instruction recovery | Historic report that DOCX payloads became real Markdown, originals archived | Neither corrected files nor originals recovered |
-| Prior tests | Historic 12 kernel assertions and later 8 browser smokes | Not today's tests; no original test files available |
-| Native shell issue | User report of npm.ps1 policy rejection | Today node/npm.cmd work; execution policy untouched |
-| Drive loss and reconstruction | User's current explanation | Later work may need reconstruction from requirements/history |
-| Public deployment recovery | Download, hash, native tests and local browser checks | Direct evidence of surviving deployment |
-
-The earlier assistant's “one validation step away” readiness assessment is superseded. We now have a different surviving artifact, known behavior gaps, and no later repository to validate.
-
-## Actual validation this session
-
-Environment: Node v24.20.0; npm.cmd 11.19.0; Git 2.56.0.windows.2. The newly selected Node >=22 floor is for recovery tooling, not a claim about the lost repository.
-
-`npm.cmd test`: **20 tests, 20 passed, 0 failed**, native Windows shell. Includes byte integrity, JavaScript syntax, isolated initialization, mode-invariant calculation, costs, batch scaling, labor, fulfillment, minimum and fee sequencing. Several tests intentionally characterize known defects; their passing does not approve those defects. Test harness injects an observation hook into an in-memory script copy and stubs DOM/localStorage. The archived bytes are never modified. These are not browser tests or the historic kernel assertions.
-
-`npm.cmd run preview:recovered`: started native HTTP server on 127.0.0.1:8766. HTTP readiness returned 200. This serves only the archived page, not repository metadata. It is not a production build.
-
-Fresh browser checks against that local preview:
-
-| Check | Observation |
+| Path | Responsibility |
 | --- | --- |
-| Initialization/default quote | 200 W, 20/kg, 100 g, 8% waste, 2 h; customer price $17.00 |
-| Maker | Advanced fields hidden, quote remains $17.00 |
-| Seller | Pricing/fulfillment fields visible, quote remains $17.00 |
-| Operator | Quote/history/backup/test areas visible, quote remains $17.00 |
-| Per-part quantity 3 | Customer total $41.00, base $27.38, filament 324 g |
-| Whole-batch quantity 3 | Customer total $29.00, base $18.85, filament 108 g |
-| Known time gap | `15h6m` zeroed machine/electricity without a time warning; total dropped to $27.00 |
-| Reload | Quantity, batch mode, time input and quote persisted |
-| Browser warning/error log | No captured warning/error entries at the time checked |
+| index.html | Accessible page structure and application entry |
+| src/core.js | Validated pure inputs, time parsing, economics, rounding and presets |
+| src/data.js | Schema v1 backup/packets, legacy migration, injected storage adapter |
+| src/app.js | DOM controls, visibility, safe text rendering, memory/persistence feedback |
+| src/styles.css | Responsive desktop/mobile layout |
+| scripts/build.mjs | Guarded clean generation of dist |
+| scripts/serve.mjs | Restricted development/production preview server |
+| scripts/test-browser.mjs / playwright.config.mjs | Isolated browser validation with explicit server lifetime |
+| tests/core.test.mjs / data.test.mjs | Corrected business/data truth tests |
+| tests/recovered.test.mjs | Immutable prototype characterization/integrity |
+| tests/browser/calculator.spec.mjs | Desktop and mobile application workflows |
 
-These are manual checks performed through browser automation, not a committed end-to-end suite. Clipboard writes, backup file import/download, corrupt storage handling, reset, quote saving, customer summary, responsive/mobile layout and actual redeployment were not exercised. Public origin browser storage was not changed; local preview used test inputs.
+The application has no runtime packages, backend, account system or network dependency after its assets load. Playwright is dev-only. Netlify publishes only generated dist. See ADR-002 for why this architecture was selected.
 
-No `npm run build` was run: the lost build script/package were not recovered, and this recovery package has no production build command. No dependencies were installed. No production-ready release is claimed.
+## Corrected versus recovered behavior
 
-## Findings and next gate
+Fixed overhead now applies once per order in either batch mode. Material/electricity/machine rows show order totals. Suffixed time parses; invalid input blocks quoting/saving instead of becoming zero. Whole-batch allocations are explicitly not marginal costs. Acquisition has order/spread/ignore modes with one charge. Monetary order prices use whole cents at minimum. Maker diagnostics expose hidden business settings.
 
-Verified deviations: suffixed/invalid time becomes zero; fixed overhead is per-part in one batch interpretation and per-order in the other; per-input cost lines do not reconcile directly to batch totals. The prototype has raw, unversioned download-first backup, shallow state import, no schema migrations, no Job Packet, no external acquisition and no calibration. Source inspection also shows imported quote createdAt/batchMode/qty interpolated into history innerHTML without escaping or schema validation; use safe DOM rendering and validated imports in reconstruction. This import risk was inspected, not exercised against browser data.
+New full quote snapshots can reopen inputs/settings. Backup v1 validates nested records and rejects unsupported versions. Failed imports leave current state unchanged; corrupt stored data remains intact with autosave paused. Legacy keys are not overwritten. Imported user/history text is rendered safely through DOM text/value APIs. Clipboard-denied workflows retain visible copyable text.
 
-The current knowledge system separates those facts from desired behavior. [FEATURE_STATUS.md](FEATURE_STATUS.md) maps requirements to evidence. [ROADMAP.md](ROADMAP.md) prioritizes the rebuild gate. Do not keep searching Netlify's currently visible single deploy as if it contained missing modular sources; further recovery requires another artifact or account/source.
+## Validation evidence
+
+Local environment: Windows, Node 24.20.0, npm 11.19.0. The intended production/CI runtime is Node 22; its execution is not inferred from local results.
+
+Native tests: **60 passing, 0 failing** — 20 historical archive tests, 20 reconstructed economic tests and 20 reconstructed data tests. Includes numeric batch/labor/fee invariants, acquisition allocation reconciliation, maximal backup round-trip capacity, invalid/future data, safe legacy preservation and failed persistence. Archived defects are asserted only in the historical suite.
+
+Clean build: `npm.cmd run build` succeeded and emitted dist/index.html plus four src files. Browser suite targets these generated assets, not source-served substitutes.
+
+Browser coverage: 10 workflows on desktop 1280×900 and mobile 390×844, using installed Microsoft Edge through Playwright in isolated contexts. Cases cover defaults/modes/diagnostics, both batch interpretations, overhead/full-order rows, valid/invalid time, summary clipboard fallback, quote reopening/text safety, backup round trip/rejection, packet recalculation, corrupt storage, legacy preservation, reload and viewport fit. Every case asserts no captured page error or console error. Successful clipboard writes, real mobile devices/Safari/Firefox and the external live Scheduler are not established by these cases.
+
+The first browser-run attempt completed every case but stalled in server teardown and was stopped; the runner was replaced with directly owned Node child lifetime management. Final full-check completion and remote CI status must be recorded in the audit outcome below, not assumed from printed case passes.
+
+## Audit findings and limits
+
+No known unresolved wrong-price/data-loss defect in the tested baseline. This is bounded evidence, not proof over every possible input or payment processor rounding convention. The configured input/history bounds, cent policy and legacy policy deviations are documented in BUSINESS_RULES.md/INTERCHANGE.md.
+
+Remaining release work: user shop acceptance, real backup-copy restore acceptance, actual Scheduler fixture exchange, intended-device review, remote CI and a separately requested Netlify deployment/verification. DEFINITION_OF_DONE.md names these gates. Secondary file backup, branded quotes, calibration/catalogs/spools/amortization/AI and cloud accounts are deferred.
+
+## History and provenance
+
+The user lost the later local Git drive. The absent original path was C:\Users\Carlos\Documents\3d-print-cost-calculator. Recovery checkout: C:\Users\Carlos\Documents\ChatGPT\Additive Craftsman; private remote: https://github.com/AdditiveCraftsman/print-shop-calculator. Clean recovery commit 406e848 is the pre-reconstruction checkpoint.
+
+Signed-in Netlify inspection found one retained Drop deploy, 69d14cfa678561c286c839ac (April 4, 2026), exactly index.html, no linked Git repository. The public 30,508-byte file is immutable under archive/netlify/2026-10-23. Lost core/app/styles/tests/build files and DOCX originals were never recovered. Historical claims of 12 kernel assertions/8 smokes are separate from current tests.
+
+The full pre-reconstruction audit is archived under archive/recovery-audit; the earlier conversation intake is under archive/context. Active docs supersede them. No archive file should be treated as a competing current specification.
+
+## Final audit outcome
+
+`npm.cmd run check` exited 0: 60 native tests passed, clean production build passed, and all 20 browser cases passed in 20.1 seconds. The corrected runner shut down cleanly. Three committed interchange fixtures validated; all five built assets matched source bytes; 15 local links across 13 active Markdown documents resolved; the archived Netlify SHA-256 remains unchanged. Source/docs were reconciled with the current module behavior. Remote GitHub Actions/Node 22 and upgraded Netlify deployment are separate verification states, not implied by this local pass. Git commit/push status is reported with the handoff's actual SHA.

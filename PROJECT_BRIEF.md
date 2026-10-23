@@ -8,7 +8,7 @@ The authoritative product name is **Print Shop Calculator**. The recovered inter
 
 ## Current stage
 
-Recover the work lost with the user's drive. A complete public Netlify single-file deployment has been recovered; the later local modular repository described in chat has not. Preserve and audit surviving evidence before choosing a rebuild. No product feature changes or live deployment changes are part of the current recovery deliverable.
+The user authorized reconstruction after evidence recovery. Reconstructed v0.1 now implements the local-first baseline and is under release qualification. The original later repository remains lost; new src/ is a reconstruction, not recovered original code. The archived Netlify snapshot stays byte-identical. The current task does not replace or reconfigure the live Netlify site.
 
 ## Required direction
 
@@ -25,7 +25,7 @@ Select the smallest architecture that protects economics, data portability, main
 
 ## Release acceptance
 
-Before a rebuilt release: authoritative numeric tests; actual native test/build results; fresh browser initialization and mode invariance; single and both batch interpretations; visible invalid input; safe backup and packet round trips; reload persistence; documented build/publish agreement and deployed reload verification. Preserve valid user data and supported migrations. The recovered snapshot is not an accepted release simply because it parses or characterization tests pass.
+The concrete checklist is [docs/DEFINITION_OF_DONE.md](docs/DEFINITION_OF_DONE.md). Before a v1 release: authoritative numeric tests; actual native test/build and browser results; user acceptance on real shop cases; safe backup/packet and migration behavior; intended-device review; CI; documented build/publish agreement and deployed reload verification. Preserve valid user data. Local passing tests alone do not establish production acceptance or actual Scheduler compatibility.
 
 ## Deferred directions
 

@@ -1,0 +1,51 @@
+{
+  "type": "print-shop-calculator.backup",
+  "version": 1,
+  "exportedAt": "2026-10-23T18:23:08.853Z",
+  "state": {
+    "mode": "seller",
+    "job": {
+      "jobName": "",
+      "jobNotes": "",
+      "printerId": "",
+      "materialId": "",
+      "gramsInput": 100,
+      "wastePct": 8,
+      "printTimeInput": "2",
+      "batchEnabled": false,
+      "quantity": 1,
+      "batchInputMode": "perPart",
+      "designMinutes": 5,
+      "postMinutes": 10,
+      "complexity": 1,
+      "acquisitionCost": 0,
+      "acquisitionMode": "order",
+      "acquisitionNotes": ""
+    },
+    "settings": {
+      "printerWatts": 200,
+      "materialCostPerKg": 20,
+      "kwhRate": 0.26,
+      "machineRatePerHr": 1,
+      "laborRate": 25,
+      "overheadFixed": 0,
+      "markupPct": 35,
+      "minPrice": 10,
+      "roundTo": 1,
+      "scenarioPreset": "pickup",
+      "packagingCost": 1.5,
+      "shippingLabelCost": 0,
+      "deliveryMiles": 0,
+      "deliveryRatePerMile": 0.6,
+      "deliveryMinutes": 0,
+      "deliveryRatePerHr": 20,
+      "tollsEtcCost": 0,
+      "applyMarkupToFulfillment": false,
+      "paymentFeeEnabled": true,
+      "paymentPctFee": 2.9,
+      "paymentFixedFee": 0.3
+    },
+    "quotes": [],
+    "legacyQuotes": []
+  }
+}

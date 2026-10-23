@@ -1,31 +1,44 @@
 # Print Shop Calculator
 
-Recovery repository for a local-first 3D printing cost and pricing tool. The original drive/repository was lost. The public [Netlify deployment](https://print-shop-calculator.netlify.app/) was downloaded unchanged on 2026-10-23. It is an older single-file prototype, not the later modular implementation reported in chat.
+Reconstructed local-first 3D printing cost and pricing workspace. Static HTML/CSS/JavaScript, no runtime dependencies or backend. Maker/Seller/Operator share one calculation. The recovered Netlify prototype remains byte-identical in archive.
 
-**Current deliverable: preserved deployed code, executable characterization tests, and an evidence-based knowledge system. No rebuilt release or Netlify deployment is claimed.**
+## Start
 
-## Run locally
-
-Node 22+ is the selected minimum for these new dependency-free recovery scripts; verified locally with Node 24.20.0 and npm.cmd 11.19.0. No dependency installation is needed.
+Node 22+; validated on Windows with Node 24.20.0/npm 11.19.0. In PowerShell use npm.cmd to avoid the npm.ps1 execution-policy wrapper.
 
 ```powershell
-npm.cmd test
-npm.cmd run preview:recovered
+npm.cmd ci
+npm.cmd run dev
 ```
 
-Open http://127.0.0.1:8766/ for the archived calculator. It has documented bugs and uses separate local browser storage from the hosted origin. Stop the server with Ctrl+C. No production build script exists at this recovery stage.
+Open http://127.0.0.1:4173/. Source development serves application assets only. Quotes/settings stay in the browser; copy backups before changing devices/origins. Local-first does not imply an installed offline/PWA experience.
 
-## Knowledge map
+## Validate the production build
 
-- [Project charter](PROJECT_BRIEF.md): authoritative mission and scope.
-- [Current state and history](docs/CURRENT_STATE.md): what survived and what was verified.
-- [Business rules](docs/BUSINESS_RULES.md): intended contract versus recovered behavior.
-- [Interchange](docs/INTERCHANGE.md): backup/state and future Scheduler boundary.
-- [Feature/status matrix](docs/FEATURE_STATUS.md): evidence and missing work.
-- [Architecture decision](docs/architecture/ADR-001-recovery-first.md): why recovery precedes implementation selection.
-- [Testing/deployment runbook](docs/RUNBOOK.md): exact commands and limits.
-- [Roadmap and next actions](docs/ROADMAP.md): prioritized recovery and rebuild gates.
-- [Archive index](archive/README.md): source, hash and unrecovered artifacts.
+```powershell
+npm.cmd run check
+```
+
+This runs native truth/integrity tests, a clean dist build, then isolated desktop/mobile browser tests against that build. Windows browser tests use installed Microsoft Edge by default. On other systems run `npx playwright install chromium` first; set PLAYWRIGHT_CHANNEL to select an installed compatible browser if needed. No production browser download/dependency is shipped to users.
+
+```powershell
+npm.cmd run preview
+```
+
+Preview built assets on http://127.0.0.1:4173/ (stop the development server first). Netlify command: `npm test && npm run build`; publish: `dist`. Full browser checks run separately in the committed GitHub Actions workflow. The existing live Netlify site has not been replaced or connected to this repository.
+
+## Project knowledge
+
+- [Charter](PROJECT_BRIEF.md): mission and authoritative scope.
+- [Current state](docs/CURRENT_STATE.md): evidence, audit and limits.
+- [Definition of done](docs/DEFINITION_OF_DONE.md): concrete finish line and remaining release gates.
+- [Business rules](docs/BUSINESS_RULES.md): actual economic contract and policies.
+- [Interchange](docs/INTERCHANGE.md): backup, migrations and Job Packet v1.
+- [Feature/status matrix](docs/FEATURE_STATUS.md): implemented versus deferred.
+- [Architecture ADR](docs/architecture/ADR-002-static-reconstruction.md): decisions, boundaries and tradeoffs.
+- [Runbook](docs/RUNBOOK.md): testing, builds, deployment and data recovery.
+- [Roadmap](docs/ROADMAP.md): next priorities without an open-ended feature backlog.
+- [Archive](archive/README.md): immutable deployed code and superseded audits.
 - [Contributor rules](AGENTS.md).
 
-The [initial context intake](archive/context/INITIAL_INTAKE.md) is archived as historical evidence. It predates recovery of the public deployment; the linked documents supersede it. Do not use its missing-folder status as a statement that no code has since been recovered.
+`src/` and root index.html are authoritative. dist is generated/ignored; never hand-edit it. Recovery assertions in tests/recovered.test.mjs describe prototype defects; new tests/core.test.mjs and tests/data.test.mjs assert corrected behavior. Browser tests live under tests/browser.

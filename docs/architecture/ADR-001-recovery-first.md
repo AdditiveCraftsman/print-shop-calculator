@@ -1,6 +1,6 @@
 # ADR-001: preserve evidence before selecting rebuilt architecture
 
-Date: 2026-10-23. Status: accepted for recovery; application architecture remains provisional.
+Date: 2026-10-23. Status: historical recovery decision, completed. Application architecture selection and current implementation are now governed by ADR-002-static-reconstruction.md. The provisional statements below describe the earlier recovery phase, not current status.
 
 ## Context
 

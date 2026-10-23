@@ -1,60 +1,63 @@
-# State, backup and Scheduler interchange
+# Persistence and interchange — version 1
 
-This document separates recovered data behavior from desired external contracts. No versioned interchange implementation has been recovered.
+Implementation: src/data.js and validators in src/core.js. Runnable fixtures: examples/backup-v1.json, examples/calculator-packet-v1.json, examples/scheduler-packet-v1.json. Tests: tests/data.test.mjs and tests/browser/calculator.spec.mjs.
 
-## Actual prototype persistence
+## Workspace and backup
 
-At archived index.html line 378 the localStorage key is `print_cost_single_file_v3`. The suffix v3 is a key name, **not** a validated schema version. State is a flat object containing defaults, user field values, uiMode and quotes. UI captures most values as strings; defaults initially use numbers. Modes are `simple` (Maker), `normal` (Seller), `expert` (Operator).
-
-`loadState` shallow-merges parsed storage over defaults and catches invalid JSON by using defaults. `render` immediately writes state. There is no supported-version check, deep validation, migration registry, or corrupt-state preservation. Unavailable/quota-limited localStorage is not handled in saveState. Valid user data must be backed up before any new migration or origin change.
-
-Saved quote summaries contain createdAt (locale string), customerPays, netTarget, unitCustomerPays, qty, batchMode and jobName. Up to 100 summaries are retained. They do not contain a full job/settings snapshot, and thus do not support faithful job reload/recalculation by themselves. Browser storage at a Netlify domain and at localhost are different; recovery of hosted HTML does not recover browser-local quotes/settings.
-
-## Actual prototype backup
-
-At archived lines 791–815: export creates a Blob/download named `print-cost-backup.json` of raw state. Import reads a selected JSON file and performs `{ ...defaults, ...JSON.parse(text) }`, assigns it, then syncs/renders. There is no version envelope, type tag, clipboard backup, editable textarea, schema validation or migration. A later rendering failure can occur after state replacement; a catch alert does not make the operation atomic. History rendering also interpolates imported createdAt/batchMode/qty directly into innerHTML; jobName alone is escaped. Reconstruction must combine validation with safe DOM output. Do not use this import on valuable data as a validation test.
-
-Summary-copy uses clipboard with alert fallback; it is a human-readable quote, **not backup JSON**. Do not count it as clipboard backup support.
-
-## Required backup contract for reconstruction
-
-- Explicit schema type/version; settings, current job and saved quotes retained.
-- Clipboard-first JSON and editable visible textarea; pasted import. File paths secondary.
-- Parse and deeply validate the complete candidate before assignment or persistence.
-- Reject malformed, incompatible, unsupported-future or invalid nested data without changing prior valid state.
-- Versioned, tested migrations for supported older versions; legacy raw prototype import is a distinct migration requiring fixtures and documented field mapping.
-- Round trip reproduces quote economics and batch interpretation. Preserve acquisition notes/license data when implemented.
-- Preserve old raw data before changing storage keys or normalizing it; never silently overwrite corrupt or unsupported data with defaults.
-
-Exact envelope/field names are not yet selected. Do not claim a schema number or shape is implemented. The eventual schema needs committed examples and numeric round-trip tests.
-
-## Required Scheduler Job Packet
-
-No Scheduler packet UI, parser or exporter occurs in the recovered file. The historical modular recovery reportedly had versioned packets, but no code/schema has been recovered.
-
-The historic brief proposed this **design example**, not a verified current contract:
+localStorage key: `print-shop-calculator:v1`. Stored value uses the same JSON envelope as a portable backup:
 
 ```json
 {
+  "type": "print-shop-calculator.backup",
   "version": 1,
-  "source": "scheduler",
-  "job": {
-    "jobName": "",
-    "jobNotes": "",
-    "printerId": "",
-    "materialId": "",
-    "gramsInput": 0,
-    "printTimeInput": "",
-    "wastePct": 0,
-    "batchEnabled": false,
-    "quantity": 1,
-    "batchInputMode": "perPart",
-    "designMinutes": 0,
-    "postMinutes": 0
-  }
+  "exportedAt": "2026-10-23T12:00:00.000Z",
+  "state": { "mode": "seller", "job": {}, "settings": {}, "quotes": [], "legacyQuotes": [] }
 }
 ```
 
-Define a stable boundary with the Scheduler before implementing this example literally. Required: export current job, import/recalculate Scheduler job, preserve per-part/whole-batch semantics, expose quote results, reject invalid versions atomically. Document how missing pricing settings use the receiving workspace, what printer/material IDs mean before catalogs exist, and whether quote results are informational or authoritative. Do not merge unknown payloads directly into private state.
+The empty job/settings above illustrate envelope placement only; they are invalid full records. Use the committed full fixture or export from the UI for a valid backup. Job/settings fields and defaults are exported as DEFAULT_JOB and DEFAULT_SETTINGS; all their fields are required in a backup. Unknown keys, wrong types, unsupported versions, invalid calculations and malformed nested records reject. State modes are maker/seller/operator.
 
-Compatibility fixtures must cover both input interpretations, quantity, design-once/post-per-part, zero values, unknown versions, corrupt nested values and setting provenance. Successful self-round-trip alone is not proof of compatibility with a separate Scheduler.
+Primary workflow: Operator → Copy backup JSON; the editable textarea is populated whether clipboard succeeds or fails. Paste into that textarea and choose Import backup. Confirmation describes replacement of current settings/job/history. File backup import/download is not implemented; text portability is authoritative.
+
+Saved full quotes have `{id, createdAt, job, settings}`. ID must be unique text <=200 characters, createdAt a parseable date <=100 characters, and snapshots must pass the same economics validation. Up to 100 full quotes are kept; saving a new one beyond that retains the most recent 100 and states this policy in the UI. The saved price is recalculated from snapshots under this schema's rules, not an immutable accounting invoice. Legacy history has up to 100 validated summaries and no invented inputs.
+
+Text bounds: jobName/printerId/materialId 200 characters each, jobNotes/acquisitionNotes 2,000 each, printTimeInput 80. Incoming JSON text is limited to 5,000,000 JavaScript string characters (approximately 5 MB for ASCII JSON, not an exact UTF-8 byte cap). Bounded records/history keep supported exported backups within this limit; the maximal-text test checks round-trip capacity.
+
+Validation occurs before any import write. Persistence must succeed before the UI commits the imported state; errors leave current in-memory state unchanged. Browser setItem is atomic for a single key. Ordinary editing can continue in memory after a storage/quota failure, with a visible autosave failure notice and backup guidance. Do not confuse that state with persisted work.
+
+## Startup and legacy migration
+
+Startup prefers the new storage key. Invalid/future/corrupt data is retained unchanged, autosave is paused, and defaults provide a usable temporary workspace. Operator → Recover stored JSON exposes the original raw text. Only a successful explicitly requested import resumes persistence in this case.
+
+When the new key is absent, the importer can read the old `print_cost_single_file_v3` raw state into memory. It never removes or overwrites the old key. The old suffix v3 was not a schema; this path is an explicit legacy migration, also available through Import legacy backup.
+
+Mapping: gramsUsed→gramsInput, printTime→printTimeInput, batchQuantity→quantity; simple/normal/expert→maker/seller/operator. Known numeric strings and 0/1 booleans are converted. Known setting/labor/fulfillment fields carry over; missing fields use current defaults. Unknown fields, incompatible values and undocumented perUnit rounding reject rather than silently disappearing. Review migrated quotes because fixed overhead, time validation and cent/order rounding now follow BUSINESS_RULES.md.
+
+Old summaries retain createdAt/customerPays/netTarget/unitCustomerPays/qty/batchMode/jobName as validated values. They display as text and are not reopenable full jobs. Recovery of application HTML never recovers browser-local user data from another origin/device.
+
+## Job Packet v1
+
+Calculator export:
+
+```json
+{
+  "type": "print-shop.job",
+  "version": 1,
+  "source": "calculator",
+  "job": {},
+  "settings": {},
+  "quote": {}
+}
+```
+
+Again, use the full committed fixture for actual required values. Source accepts calculator or scheduler. Type may be omitted to accept the historical Scheduler v1 design example. Version 1 is mandatory; unknown envelope/job fields reject. Job may be partial, using DEFAULT_JOB for omitted fields (not stale values from the current job). Print time must still be valid.
+
+Settings, if supplied, must be a complete validated settings record and replace current pricing settings. Otherwise receiving workspace settings apply. Imported quote values are checked for finite nonnegative numeric values but remain informational and never override recalculation. Full saved history and current UI mode are retained on packet import.
+
+printerId/materialId are opaque references preserved through interchange, not implemented catalog lookups. Only quantities, economics and metadata are handled. No slicing or production schedule is imported. Calculator owns economics; Scheduler owns timing/assignment/sequencing.
+
+**Compatibility limit:** native and browser tests verify the committed Scheduler example and Calculator round trip. No separate live Scheduler has been tested. Do not call that integration complete until a real agreed Scheduler fixture/export passes both directions.
+
+## Evolution rule
+
+This is a new reconstructed schema, not a claim to recover the lost schema. Semantic changes require a version decision, migration fixtures, preserved original data, and round-trip tests. Never merge arbitrary external objects into private state. Render imported/user text using textContent/value rather than innerHTML.

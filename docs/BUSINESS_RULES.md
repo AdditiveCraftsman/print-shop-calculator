@@ -1,81 +1,76 @@
-# Business rules: intended contract and recovered deviations
+# Business rules — reconstructed baseline v0.1
 
-Authority: PROJECT_BRIEF.md sets scope; this document owns intended economics. Implementation evidence is the archived deployment, not an accepted new implementation. Source links below point to that immutable file. Monetary examples use USD, matching the recovered formatter; future currency support is not implemented.
+Authority: PROJECT_BRIEF.md sets scope; this document owns economics. Actual implementation: src/core.js; acceptance tests: tests/core.test.mjs. The pre-reconstruction audit is archived under archive/recovery-audit and describes the old prototype, not current behavior.
 
-## Units and interpretation
+## Units and input validation
 
-`quantity` is a positive integer; when batch is off effective quantity is one. Grams are grams, material price is currency/kg, print duration is hours, labor/delivery duration is minutes, electricity is currency/kWh and machine/labor rates are currency/hour. Percentages must be explicitly converted to fractions.
+Currency is USD. Grams are g, material price is $/kg, duration is hours, labor/delivery time is minutes, electricity is $/kWh, rates are $/hour. Markup is cost markup, not profit margin. No tax/VAT calculation is included.
 
-Per-part input: entered grams and duration describe one part, so production quantities scale by effective quantity. Whole-batch input: grams and duration already describe the entire plate; count once. Do not multiply whole-batch values again. UI mode must never alter financial inputs or the quote.
+Quantity is an integer 1–100,000; effective quantity is one when batch is off. Other numeric inputs must be finite, nonnegative numbers no greater than 1e9 (additional constraints below). Invalid inputs block pricing and are not saved; no silent clamping or substitution with zero. Calculated values over 1e12 are rejected. These bounds prevent nonsensical/overflowing estimates, not promises about operational capacity.
 
-## Intended cost model
+Time accepts decimal hours (`15.1`), H:MM (`3:30`, minutes 00–59), and suffixed values (`15h6m`, `15h 6m`, `2h`, `45m`, `90m`). It must parse to 0–1,000,000 hours. Empty/ambiguous input is an error. The interface shows interpreted hours and order-total hours.
 
-Let q be effective quantity, f be q for per-part and 1 for whole-batch:
+## Costs
+
+Let q be effective quantity. Input multiplier f is q in per-part mode and one in whole-batch mode:
 
 ```text
-totalGramsWithWaste = gramsInput * (1 + wastePct / 100) * f
-totalPrintHours = parsedHours * f
-material = totalGramsWithWaste / 1000 * materialCostPerKg
-electricity = watts / 1000 * totalPrintHours * kwhRate
-machine = totalPrintHours * machineRatePerHour
-designLabor = designMinutes / 60 * laborRate * complexity
-postLabor = postMinutes / 60 * laborRate * complexity * q
+totalGrams = gramsInput * (1 + wastePct / 100) * f
+totalHours = parsedHours * f
+material = totalGrams / 1000 * materialCostPerKg
+electricity = printerWatts / 1000 * totalHours * kwhRate
+machine = totalHours * machineRatePerHr
+design = designMinutes / 60 * laborRate * complexity
+post = postMinutes / 60 * laborRate * complexity * q
+production = material + electricity + machine + design + post + overhead + acquisition
 ```
 
-Complexity multiplying both types of labor is verified in the prototype and is the working reconstruction policy; it must be visible/documented. Machine rate should represent wear/depreciation/maintenance without silently charging electricity twice.
+Design/setup applies once per order. Post-processing applies per part. Complexity multiplies both labor categories and must be between 0.1 and 10; UI shortcuts are 1, 1.25 and 1.5. Imported custom values remain editable. Fixed overhead applies **once per order in both batch interpretations**. Machine rate represents machine use/wear/maintenance separate from the explicitly charged electricity.
 
-Design labor is charged once per order. Post labor is charged per part. Fixed overhead should have one explicit scope. Working intended default from the historic brief is **per order**; any per-part overhead needs a separate explicit policy. The recovered code violates that default in per-part batch mode.
+External design/file acquisition is independent of internal labor:
 
-Fulfillment is per order: packaging + label + delivery mileage cost + delivery minutes/60 × delivery hourly rate + tolls/parking. Actual presets assign editable defaults: pickup 1.50 packaging; delivery 1.50 packaging + 10 miles + 30 minutes; shipping 2 packaging + 6 label and fulfillment markup on. A preset is not proof that the entered delivery distance is one-way or round-trip; make that convention explicit in a rebuilt UI.
+- `order`: include cost once and allocate it to the first part in the allocation view.
+- `spread`: include the same cost once, divide it across the current quantity for allocation only.
+- `ignore`: exclude it from the quote, retain the entered cost/notes for reference.
 
-External design/file acquisition is separate from internal labor. Intended modes are current order, spread over current quantity, ignore/already recovered; notes/license information must be retained. **Open policy:** define whether spreading changes only per-unit presentation or total recovery. Do not invent amortization or multiply an order acquisition charge by q. Expected-sales/license amortization is deferred.
+Order and spread yield identical order prices. Neither amortizes across future sales. Source/license notes are preserved but no license compliance determination is performed.
 
-## Pricing sequence
+Fulfillment applies once per order: packaging + shipping label + total delivery miles × mileage rate + total delivery minutes/60 × delivery rate + tolls/parking. Distances/time include return travel if applicable, as labeled. Choosing a preset resets fulfillment costs explicitly: pickup = 1.50 packaging; delivery = 1.50 packaging + 10 miles + 30 min; shipping = 2 packaging + 6 label and markup on fulfillment. Rates remain editable. A preset name is not a rule that disables other nonzero fulfillment costs.
 
-Recovered sequence, suitable as a documented reconstruction candidate:
+## Pricing order and precision
 
-1. Compute production/acquisition cost and per-order fulfillment.
-2. Apply markup to the selected base: production/acquisition only, or those plus fulfillment.
-3. Apply the minimum to the order total.
-4. Round the net target upward to the chosen increment (zero disables increment rounding).
-5. If fees are enabled, gross up: `(netTarget + fixedFee) / (1 - feeFraction)`.
-6. Round the customer total upward again to the increment.
-7. Calculate fees from that final customer total; show net received and order-derived per-unit price.
+1. Production/acquisition cost plus fulfillment gives total order cost.
+2. Apply markup to production/acquisition, optionally to fulfillment as explicitly selected.
+3. Apply minimum to the complete order net target.
+4. Round net target upward to the chosen increment; zero means whole cents.
+5. If processing fees are enabled, gross up `(netTarget + fixedFee) / (1 - feePct/100)`.
+6. Round customer total upward using the same increment (at least cents).
+7. Estimate fees from the final transaction total; net received is customer total minus that estimate.
 
-The recovered prototype follows this sequence for its available categories, except that acquisition is absent and an undocumented `batchUnitRoundingMode` branch can change step 4. There is no corresponding visible selector/default. That branch is historical code, not an approved per-unit pricing policy.
+Rounding increments must be nonnegative whole-cent amounts up to $1,000,000; processing percentage must be >=0 and <100, even when fees are disabled. Inputs/cost components retain floating-point precision until pricing rounding. Fee display is a rounded estimate; payment processors may apply their own fee rounding. The model protects the net target using the unrounded fee formula, with numerical tolerance in invariant tests.
 
-The intended authoritative price is the final order total. Derived per-unit prices may not multiply exactly after display rounding; label them as averages. An explicit alternative per-unit pricing policy requires a business decision and numeric tests. Markup is not profit margin. Minimum is not automatically per unit.
+The rounded order total is authoritative. Per-unit customer price is an average; its two-decimal display need not multiply exactly to the order total. There is no per-unit pricing policy selector. Legacy hidden per-unit rounding is explicitly rejected rather than silently changed.
 
-**Open reconstruction decisions:** currency/decimal precision, cent rounding when increment is zero, fee range and invalid-input rejection, final ordering acceptance, and whether an alternative per-unit policy is needed. No silent clamping policy should be copied merely because it exists in the archive.
+## Batch allocation and presentation
 
-## Time and validation
+Every material/electricity/machine breakdown row shows the **order total**, fixing the prototype's per-input rows. Design, post, overhead, acquisition, production and fulfillment remain separate.
 
-Intended: decimal hours, H:MM, `15h6m`, `15h 6m`, `2h`, `45m`, with visible interpreted hours. Invalid or ambiguous text must produce a visible error rather than zero.
+The allocation view concerns production only. Per-part inputs already scale by q; whole-plate variable production is divided evenly among q for allocation. Design and overhead are allocated to the first part. Acquisition follows order/spread/ignore. First allocated production + additional allocated production × (q−1) equals total production. This is cost allocation, not a physical marginal-cost prediction. Average total cost includes fulfillment; average customer price derives from the final order price.
 
-Recovered [parseHours](../archive/netlify/2026-10-23/index.html#L454) only handles decimal and a loose colon split; clamps minutes to 0–59 and coerces nonnumbers to zero. `15h6m` and `invalid` both become zero. The UI has no parsed-time preview or explicit time error.
+Maker/Seller/Operator change visibility only. The accessible Settings affecting this quote panel lists hidden rate, labor, markup/minimum, rounding, overhead/acquisition, fulfillment and fee policies.
 
-Intended import/user validation must reject nonfinite/invalid values and unsupported semantics before updating valid state. Recovered numeric helper converts nonfinite values to zero; calculation silently clamps quantity (1–100,000), complexity (0.1–10), waste (0–80%), markup (0–1,000%) and fees (0–50%). These limits are facts about the prototype, not approved financial policy. Browser input min attributes are not a schema validator.
+## Numeric acceptance examples
 
-## Required output
-
-Show quantity, input interpretation, total production/order cost, fulfillment, acquisition, final customer total, fee estimate, net received and average per-unit price. For multi-part jobs show meaningful first/additional/average costs with clear allocation rules. Whole-batch “first part” currently carries all plate production cost and “additional” means extra post labor; do not imply it is a physical marginal production cost.
-
-Hidden Maker values must be discoverable through summaries/diagnostics. Current breakdown exposes labor/fulfillment values but no complete diagnostics for all hidden rates/policies. Material/electricity/machine breakdown rows currently show one entered input's cost even when totalBaseCost scales by q.
-
-## Numeric truth cases
-
-| Inputs | Intended result |
+| Inputs | Expected |
 | --- | --- |
-| 100 g, 10% waste, 20/kg, q=3 per-part | material 6.60 |
-| Same, whole-batch | material 2.20 |
-| 200 W, 2 h, 0.26/kWh | electricity 0.104 for one run; 0.312 for three per-part runs |
-| Machine 1/h, same hours | 2 for one batch run; 6 for three per-part runs |
-| Labor 30/h, design 10 min, post 5 min, q=3, complexity 1 | design 5 + post 7.50 = 12.50 |
-| Fixed overhead 2/order, q=3 | intended 2 in either interpretation; recovered per-part charges 6 |
-| Order minimum 10.20, round-up increment 1 | net target 11, not 33 for q=3 |
-| Net target 100, fee 3% + 0.30 | gross 103.4020618557 before increment rounding |
-| Same with increment 1 | customer 104; fee 3.42; net received 100.58 |
+| 100 g, 10% waste, 20/kg, q=3 per-part | Material 6.60 |
+| Same, whole-batch | Material 2.20 |
+| 200 W, 2h, 0.26/kWh | Electricity 0.104 per run; 0.312 for q=3 per-part |
+| Labor 30/h, design 10 min, post 5 min, q=3 | Design 5 + post 7.50 = 12.50 at complexity 1 |
+| Overhead 2, q=3, either interpretation | Overhead 2 total |
+| Acquisition 30, q=3 | Order/spread both 30 total; allocation differs |
+| Minimum 10.20, increment 1, q=3 | Net target 11 total |
+| Net 100, fee 3%+0.30, increment 0 | Customer 103.41 (whole cents) |
+| Same with increment 1 | Customer 104; estimated net 100.58 |
 
-The recovery test suite characterizes current behavior, including deviations. A rebuilt suite must assert intended rules and must not simply preserve the known-gap expectations as desired behavior.
-
-Source anchors are line hints for source viewers; use the corresponding numeric line in local/GitHub views when an HTML preview ignores the fragment.
+These policies are explicit reconstruction decisions based on recovered intent. They intentionally differ from old overhead handling, invalid-time coercion, fractional-cent totals and hidden per-unit rounding.

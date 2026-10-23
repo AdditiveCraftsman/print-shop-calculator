@@ -1,47 +1,30 @@
-# Prioritized roadmap and next actions
+# Roadmap and next actions
 
-This is a recovery-to-rebuild sequence, not a promise to ship every historic idea. The charter owns scope; FEATURE_STATUS.md establishes actual implementation.
+The reconstructed baseline is v0.1, ready for review and release qualification. [DEFINITION_OF_DONE.md](DEFINITION_OF_DONE.md) is the bounded v1 finish line. Future feature ideas are not release blockers unless explicitly included there.
 
-## P0 — preserve and finish evidence recovery
+## Completed reconstruction
 
-- [x] Confirm old repository path is absent and tools available.
-- [x] Preserve initial conversation context and create Git checkpoint before changes.
-- [x] Recover public deployed HTML unchanged, with byte count/hash.
-- [x] Inspect signed-in Netlify history and repository linkage: one retained Drop deployment, one HTML file, no Git link.
-- [x] Search personal GitHub for calculator repositories: only the new recovery repository returned.
-- [x] Create private AdditiveCraftsman/print-shop-calculator repository.
-- [x] Run native characterization tests and local browser checks; document defects separately from intended behavior.
-- [x] Establish charter, business/interchange rules, status matrix, ADR, runbook and this roadmap.
-- [x] Push recovery commit 83f7b75 to GitHub main (initial upload succeeded); verify final documentation revision separately.
-- [x] Reconcile docs with recovered source and check local links; final revision preserves archive hash.
+- Preserved recovery checkpoint, immutable deployed HTML and historical audit.
+- Selected modular static JS, implemented corrected economics and a responsive accessible form.
+- Added full-order costs, explicit overhead/acquisition policies, time validation and hidden-setting diagnostics.
+- Added full quote snapshots, versioned safe persistence/backup, legacy migration and Job Packet v1.
+- Added native truth/data tests, browser suite against clean generated assets, Netlify config and CI workflow.
+- Reconciled active knowledge documents; pre-reconstruction versions archived.
 
-Further artifacts to preserve **if available**, without making them indefinite blockers: the user's accessible single-file HTML for hash/diff comparison; prior downloaded backups; copies on other devices; any separate Scheduler packet examples; exported documents. The retained deployment does not contain the later core/app/styles recovery. Do not claim that loss has been reversed.
+## Priority 1 — qualify the real shop workflow
 
-Acceptance: immutable recovered code, provenance, off-device backup, reproducible tests and a knowledge system that clearly separates facts/history/intent. No live site changes.
+Use four user-approved jobs: single part, repeated parts, whole plate, delivery/shipping. Compare slicer data, costs and target prices with explicit arithmetic. Review overhead, markup/minimum/rounding/fees and acquisition allocation. Resolve any wrong-price defect before visual refinements. Preserve a real backup copy for user-controlled restore acceptance.
 
-## P1 — reconstruct the smallest correct baseline
+Acceptance: the user can explain every charge and reproduce the order price; no hidden mode-dependent change; no lost input/quote on backup/reload. Synthetic fixtures currently pass but cannot replace this acceptance.
 
-1. Resolve the explicit financial policies: per-order overhead, fee/rounding sequence and currency precision, acquisition allocation, first/additional meaning for whole-batch, invalid input limits. Use the documented working rules where sufficient; ask only for decisions that materially change the customer's price.
-2. Choose and record the application architecture based on known needs. Modular static JavaScript is the leading candidate; neither a rewrite for fashion nor a return to single-file patches is required.
-3. Implement pure calculation rules with numeric truth tests, then the UI/persistence adapter and static production path. Incorporate existing useful presets, summary/history and field semantics without preserving known defects.
+## Priority 2 — qualify interoperability and release
 
-Acceptance: design once/post per part, correct batch totals, explicit overhead, suffixed/invalid time behavior, clear pricing/fee pipeline, mode invariance, native tests/build and fresh browser evidence. A supported release must be labeled as reconstructed, not recovered original source.
+Exchange an agreed packet with the actual Scheduler or label that boundary experimental. Run intended devices/browsers, remote CI and an explicitly requested Netlify release with rollback/data migration checks. The existing live site must not be changed as a side effect of local reconstruction.
 
-## P2 — safe portability and operational clarity
+Acceptance: all v1 release gates in DEFINITION_OF_DONE.md checked with evidence. This is what finished means for the usable calculator.
 
-- Versioned clipboard-first backup with editable JSON textarea and atomic validation/migrations, including documented legacy raw-state import.
-- Versioned Scheduler Job Packet based on agreed external fixtures; preserve batch semantics and workspace pricing provenance.
-- Clear batch totals and cost allocation; show hidden Maker-affecting settings, avoid misleading per-input breakdown lines.
-- Meaningful automated browser smoke and repeatable local/Netlify release verification.
+## Priority 3 — choose one upgraded slice
 
-Data loss or wrong-price findings move ahead of polish. Safe import and calculation tests should be developed with the baseline, even if the full interchange surface follows it.
+After v1 acceptance, choose either a customer-ready quote/export workflow or measurement-backed calibration. Define a small success criterion first. Catalogs, spool tracking and license amortization follow demonstrated daily-use need. AI-assisted model estimates/headless slicing need a separate accuracy/input contract. Accounts and cloud sync require explicit justification.
 
-## P3 — user-facing and optional expansion
-
-Customer quote/export formatting, secondary backup files and calibration are candidate slices after the baseline. Catalogs, spool inventory, license amortization, AI/model estimates/headless slicing, full Scheduler integration and cloud accounts need separately scoped milestones. None is required to finish evidence recovery.
-
-## Immediate next three priorities
-
-1. Resolve remaining economic policy questions and select the smallest rebuild architecture using the audit.
-2. Reconstruct and validate core pricing, time inputs and clear batch/overhead behavior.
-3. Add safe versioned data portability and reproducible browser/build/deploy checks before catalogs, AI or operational extras.
+Do not rebuild the whole application to add an isolated capability. Revisit the ADR only if new evidence warrants it.

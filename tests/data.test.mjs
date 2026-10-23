@@ -1,0 +1,136 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { defaultState, calculate } from '../src/core.js';
+import { exportBackup, importBackup, exportPacket, importPacket, importLegacy, loadWorkspace,
+  saveWorkspace, applyImport, STORAGE_KEY, LEGACY_KEY } from '../src/data.js';
+
+function memory(initial = {}) {
+  const map = new Map(Object.entries(initial));
+  return { map, getItem: k => map.get(k) ?? null, setItem: (k, v) => map.set(k, v) };
+}
+function state() {
+  const s = defaultState(); s.job.batchEnabled = true; s.job.quantity = 3;
+  s.job.batchInputMode = 'wholeBatch'; s.job.acquisitionCost = 12.34; s.job.acquisitionNotes = 'License notes';
+  s.job.jobName = '<img src=x onerror=alert(1)>'; s.mode = 'operator';
+  s.quotes = [{ id: 'test-id', createdAt: '2026-10-23T12:00:00Z', job: { ...s.job }, settings: { ...s.settings } }];
+  return s;
+}
+const legacy = () => ({ uiMode: 'normal', gramsUsed: '100', printTime: '2', batchEnabled: '1',
+  batchQuantity: '3', batchInputMode: 'perPart', designMinutes: '5', postMinutes: '10', quotes: [] });
+
+test('versioned backup round trip preserves all settings, jobs, notes and saved snapshots', () => {
+  const s = state(), restored = importBackup(exportBackup(s));
+  assert.deepEqual(restored, s); assert.deepEqual(calculate(restored.job, restored.settings), calculate(s.job, s.settings));
+});
+test('saved snapshots do not follow later current input edits', () => {
+  const s = state(); s.job.gramsInput = 999;
+  assert.equal(importBackup(exportBackup(s)).quotes[0].job.gramsInput, 100);
+});
+test('bad JSON, wrong type and future backup versions reject', () => {
+  for (const raw of ['{', 'null', '[]', '{}']) assert.throws(() => importBackup(raw));
+  const backup = JSON.parse(exportBackup(state())); backup.version = 999;
+  assert.throws(() => importBackup(JSON.stringify(backup)), /version/);
+});
+test('deeply invalid backup data and duplicate quote IDs reject', () => {
+  for (const mutate of [b => b.state.settings.laborRate = '25', b => b.state.job.quantity = -1,
+    b => b.state.quotes[0].settings.paymentPctFee = 100, b => b.state.quotes.push(b.state.quotes[0]),
+    b => b.state.quotes[0].createdAt = 'bad date', b => b.state.quotes = {}, b => b.state.job.extra = 1]) {
+    const b = JSON.parse(exportBackup(state())); mutate(b); assert.throws(() => importBackup(JSON.stringify(b)));
+  }
+});
+test('prototype pollution keys reject without changing global objects', () => {
+  const backup = exportBackup(state()).replace('"jobName":', '"__proto__":{"polluted":true},"jobName":');
+  assert.throws(() => importBackup(backup)); assert.equal({}.polluted, undefined);
+});
+test('Job Packet export/import round trip preserves quote and batch semantics', () => {
+  const s = state(), next = importPacket(exportPacket(s), defaultState());
+  assert.deepEqual(next.job, s.job); assert.deepEqual(next.settings, s.settings);
+  assert.deepEqual(calculate(next.job, next.settings), calculate(s.job, s.settings));
+});
+test('Scheduler packet uses current workspace settings when absent and resets omitted job inputs', () => {
+  const s = state(); s.settings.laborRate = 40;
+  const raw = JSON.stringify({ version: 1, source: 'scheduler', job: { jobName: 'Scheduler test',
+    gramsInput: 200, printTimeInput: '2h', batchEnabled: true, quantity: 4, batchInputMode: 'wholeBatch', designMinutes: 10, postMinutes: 5 } });
+  const next = importPacket(raw, s);
+  assert.equal(next.settings.laborRate, 40); assert.equal(next.job.acquisitionCost, 0);
+  assert.equal(next.job.batchInputMode, 'wholeBatch'); assert.equal(next.job.quantity, 4);
+  assert.deepEqual(next.quotes, s.quotes);
+});
+test('packet quoted price is informational and never overrides recalculation', () => {
+  const s = state(), packet = JSON.parse(exportPacket(s)); packet.quote.customerPays = 999;
+  const next = importPacket(JSON.stringify(packet), s);
+  assert.notEqual(calculate(next.job, next.settings).customerPays, 999);
+});
+test('invalid packet versions, sources, settings and job fields reject', () => {
+  for (const mutate of [p => p.version = 2, p => p.source = 'unknown', p => p.job.quantity = 0,
+    p => p.settings.laborRate = '25', p => p.job.batchInputMode = 'perPlate', p => p.job = null]) {
+    const packet = JSON.parse(exportPacket(state())); mutate(packet);
+    assert.throws(() => importPacket(JSON.stringify(packet), state()));
+  }
+});
+test('legacy raw data migrates explicitly without reusing old overhead behavior', () => {
+  const old = legacy(); old.overheadFixed = '2';
+  const migrated = importLegacy(JSON.stringify(old));
+  assert.equal(migrated.job.quantity, 3); assert.equal(migrated.mode, 'seller');
+  assert.equal(migrated.settings.overheadFixed, 2); assert.equal(calculate(migrated.job, migrated.settings).overhead, 2);
+});
+test('legacy summaries and text are preserved without pretending inputs can be restored', () => {
+  const old = legacy(); old.quotes = [{ createdAt: '<b>old date</b>', customerPays: 15, netTarget: 14,
+    unitCustomerPays: 5, qty: 3, batchMode: 'perPart', jobName: '<img src=x>' }];
+  const migrated = importLegacy(JSON.stringify(old));
+  assert.equal(migrated.quotes.length, 0); assert.equal(migrated.legacyQuotes.length, 1);
+  assert.equal(migrated.legacyQuotes[0].jobName, '<img src=x>');
+  assert.deepEqual(importBackup(exportBackup(migrated)), migrated);
+});
+test('legacy unknown formats, empty numeric values and per-unit policies reject', () => {
+  assert.throws(() => importLegacy('{}'));
+  for (const mutate of [s => s.laborRate = '', s => s.paymentFeeEnabled = 'false', s => s.batchUnitRoundingMode = 'perUnit', s => s.version = 2]) {
+    const old = legacy(); mutate(old); assert.throws(() => importLegacy(JSON.stringify(old)));
+  }
+});
+test('valid persisted workspace reloads without a write', () => {
+  const store = memory({ [STORAGE_KEY]: exportBackup(state()) }), before = [...store.map];
+  const result = loadWorkspace(store);
+  assert.equal(result.blocked, false); assert.deepEqual(result.state, state()); assert.deepEqual([...store.map], before);
+});
+test('corrupt and future persisted data are preserved and autosave is blocked', () => {
+  for (const raw of ['{broken', JSON.stringify({ type: 'print-shop-calculator.backup', version: 500 })]) {
+    const store = memory({ [STORAGE_KEY]: raw }), result = loadWorkspace(store);
+    assert.equal(result.blocked, true); assert.equal(result.raw, raw); assert.equal(store.map.get(STORAGE_KEY), raw);
+  }
+});
+test('automatic legacy recovery reads without overwriting old storage', () => {
+  const raw = JSON.stringify(legacy()), store = memory({ [LEGACY_KEY]: raw });
+  const result = loadWorkspace(store); assert.equal(result.blocked, false); assert.equal(result.state.job.quantity, 3);
+  saveWorkspace(store, result.state); assert.equal(store.map.get(LEGACY_KEY), raw); assert.ok(store.map.has(STORAGE_KEY));
+});
+test('rejected imports leave memory and persisted valid backup unchanged', () => {
+  const s = state(), raw = exportBackup(s), store = memory({ [STORAGE_KEY]: raw });
+  const snapshot = structuredClone(s);
+  for (const kind of ['backup', 'packet', 'legacy']) assert.throws(() => applyImport(store, '{}', kind, s));
+  assert.deepEqual(s, snapshot); assert.equal(store.map.get(STORAGE_KEY), raw);
+});
+test('failed persistence prevents import from committing in memory', () => {
+  const current = state(), snapshot = structuredClone(current);
+  const store = { getItem: () => null, setItem: () => { throw new Error('quota exceeded'); } };
+  assert.throws(() => applyImport(store, exportBackup(defaultState()), 'backup', current), /quota/);
+  assert.deepEqual(current, snapshot);
+});
+test('unavailable browser storage returns usable defaults with explicit paused status', () => {
+  const result = loadWorkspace({ getItem: () => { throw new Error('storage disabled'); } });
+  assert.equal(result.blocked, true); assert.match(result.message, /storage disabled/);
+  assert.equal(calculate(result.state.job, result.state.settings).customerPays, 17);
+});
+test('largest supported text/history payload remains within the import size limit', () => {
+  const s = state(); s.job.jobNotes = '\u0001'.repeat(2000); s.job.acquisitionNotes = '\u0001'.repeat(2000);
+  s.job.printerId = '\u0001'.repeat(200); s.job.materialId = '\u0001'.repeat(200);
+  s.quotes = Array.from({ length: 100 }, (_, i) => ({ id: `quote-${i}`, createdAt: '2026-10-23T12:00:00Z',
+    job: { ...s.job }, settings: { ...s.settings } }));
+  const raw = exportBackup(s); assert.ok(raw.length < 5e6); assert.equal(importBackup(raw).quotes.length, 100);
+});
+test('oversized histories, notes and unrecognized legacy fields reject', () => {
+  const s = state(); s.quotes = Array.from({ length: 101 }, (_, i) => ({ ...s.quotes[0], id: `q-${i}` }));
+  assert.throws(() => exportBackup(s));
+  const b = state(); b.job.jobNotes = 'x'.repeat(2001); assert.throws(() => exportBackup(b));
+  assert.throws(() => importLegacy(JSON.stringify({ ...legacy(), unexpectedCost: 100 })));
+});

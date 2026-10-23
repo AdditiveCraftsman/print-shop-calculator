@@ -1,6 +1,6 @@
 # Historical evidence
 
-These files are preserved evidence, not architecture requirements or a supported release.
+These files are preserved evidence, not architecture requirements or a supported release. The user subsequently authorized reconstruction; active source now lives at the root index.html and src/. Pre-reconstruction documents are preserved under recovery-audit and are superseded by current root/docs files.
 
 ## Netlify snapshot — 2026-10-23
 
