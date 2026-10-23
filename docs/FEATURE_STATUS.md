@@ -25,7 +25,7 @@ Audit date: 2026-10-23. Current source lives in src/; the archive is historical 
 | Separate live Scheduler compatibility | Unverified | Needs agreed real Scheduler export and two-way test |
 | Static build and Netlify configuration | Implemented, locally verified | clean dist; tests then build; no backend/functions |
 | Automated desktop/mobile browser suite | Implemented | 10 cases at two viewport profiles; Chromium/Edge engine |
-| GitHub Actions workflow | Added | Node 22 + native/build/browser checks; execution status tracked separately |
+| GitHub Actions workflow | Implemented, independently passed | Linux/application Node 22 run 40006638112 succeeded on implementation commit 7fb8882; CI tooling warnings recorded in CURRENT_STATE.md |
 | Netlify upgraded deployment | Not performed | Current live site remains the older snapshot |
 | Independent customer acceptance | Pending | Required realistic fixtures and usability review in DEFINITION_OF_DONE.md |
 | Mobile Safari / Firefox | Not tested | Chromium mobile emulation is not real-device/cross-browser certification |

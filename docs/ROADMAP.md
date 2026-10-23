@@ -10,6 +10,7 @@ The reconstructed baseline is v0.1, ready for review and release qualification. 
 - Added full quote snapshots, versioned safe persistence/backup, legacy migration and Job Packet v1.
 - Added native truth/data tests, browser suite against clean generated assets, Netlify config and CI workflow.
 - Reconciled active knowledge documents; pre-reconstruction versions archived.
+- Backed up implementation commit 7fb8882; independent GitHub Linux/Node 22 full check passed. Nonblocking action-version warnings are a tooling maintenance item.
 
 ## Priority 1 — qualify the real shop workflow
 

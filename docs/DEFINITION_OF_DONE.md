@@ -14,6 +14,7 @@ Product finish line: a dependable daily quoting tool that converts known slicer 
 - [x] Versioned Job Packet with committed fixtures and recalculation semantics.
 - [x] Native tests, clean build and repeatable desktop/mobile browser checks.
 - [x] One source authority, immutable archive, documented scripts/build/publish agreement.
+- [x] Independent Linux/Node 22 CI pass on reconstructed implementation commit 7fb8882 (see CURRENT_STATE.md).
 
 Completion evidence and limits belong in CURRENT_STATE.md. A checkbox requires an executed check or inspected source appropriate to the claim. Remote CI and production deployment are separate gates.
 
