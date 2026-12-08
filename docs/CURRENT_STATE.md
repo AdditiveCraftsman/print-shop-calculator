@@ -67,3 +67,10 @@ User-requested slice: backup file download/upload and a customer-ready quote. Sc
 - Seller/Operator gain section 06 · Customer quote. The Customer quote button opens a preview built only from text nodes and the final order price; print styles hide everything else so the browser's Save as PDF produces a clean one-page quote. Invalid quote details block saving like any other invalid input.
 
 Validation (Linux, Node 22.23.5, Playwright Chromium headless shell): `npm run check` exited 0 — 67 native tests (7 new), clean build, 28 browser cases (4 new workflows × desktop/mobile). Printed output was inspected as a generated PDF. Real printers, Safari/Firefox and real-device printing were not tested.
+
+### v0.2 release — 2026-12-08
+
+- GitHub Actions run 47974526635 passed on commit 377c271 (Linux, Node 22, full check, 58 s).
+- User-requested production deploy to the existing Netlify site `print-shop-calculator` (same origin, so browser data and the legacy migration path are preserved): deploy `6b1771a08a310550f6298f67`, built by Netlify with `npm test && npm run build`.
+- Live checks: HTTP 200; CSP, nosniff and referrer headers served; all four `src/` assets byte-identical to dist; index.html identical except a Netlify-injected HTML comment. Live Chromium run at 1280 and 390 px: default $17.00 price, customer quote, reload persistence and backup download worked with zero page or console errors.
+- Previous production deploy `69d14cfa678561c286c839ac` (April 2026 prototype) is still listed as ready, but Netlify reports its retention date as 2026-07-04, so rollback to it is not guaranteed. The archived copy in archive/netlify remains the authoritative fallback; this v0.2 deploy is the rollback point for future releases.
