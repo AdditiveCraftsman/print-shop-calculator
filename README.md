@@ -1,6 +1,6 @@
 # Print Shop Calculator
 
-Reconstructed local-first 3D printing cost and pricing workspace. Static HTML/CSS/JavaScript, no runtime dependencies or backend. Maker/Seller/Operator share one calculation. The recovered Netlify prototype remains byte-identical in archive.
+Local-first 3D printing cost and pricing workspace with printable customer quotes and file/clipboard backups (v0.2). Static HTML/CSS/JavaScript, no runtime dependencies or backend. Maker/Seller/Operator share one calculation. The recovered Netlify prototype remains byte-identical in archive.
 
 ## Start
 

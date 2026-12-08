@@ -30,7 +30,7 @@ Completion evidence and limits belong in CURRENT_STATE.md. A checkbox requires a
 
 ## Next upgraded milestone after v1
 
-Choose one bounded outcome after user acceptance: customer-ready quote formatting, or calibration driven by measured printer/material data. Define inputs, outputs, numeric examples, import/migration impact and release checks before implementation. Catalogs/spool inventory/license amortization/AI estimates are not bundled into “finish the calculator.”
+Customer-ready quote formatting was added in v0.2 at the user's request (see FEATURE_STATUS.md); it does not replace the v1 release gates above. Next candidate: calibration driven by measured printer/material data. Define inputs, outputs, numeric examples, import/migration impact and release checks before implementation. Catalogs/spool inventory/license amortization/AI estimates are not bundled into “finish the calculator.”
 
 ## Deliberately outside this finish line
 

@@ -1,5 +1,5 @@
-import { DEFAULT_JOB, defaultState, calculate, parseHours, fulfillmentPreset } from './core.js';
-import { loadWorkspace, saveWorkspace, applyImport, exportBackup, exportPacket } from './data.js';
+import { DEFAULT_JOB, calculate, parseHours, fulfillmentPreset, validateProfile } from './core.js';
+import { loadWorkspace, saveWorkspace, applyImport, exportBackup, exportPacket, backupFileName, MAX_JSON_CHARS } from './data.js';
 
 const $ = id => document.getElementById(id);
 const storage = { getItem: key => window.localStorage.getItem(key), setItem: (key, value) => window.localStorage.setItem(key, value) };
@@ -27,7 +27,10 @@ function field(group, scope, key, label, type = 'number', options) {
     for (const [value, title] of options) { const option = element('option', title); option.value = value; input.append(option); }
   } else if (type !== 'textarea') {
     input.type = type;
-    if (type === 'number') { input.min = key === 'quantity' ? '1' : '0'; input.step = key === 'quantity' ? '1' : 'any'; }
+    if (type === 'number') {
+      const whole = key === 'quantity' || key === 'quoteValidDays';
+      input.min = whole ? '1' : '0'; input.step = whole ? '1' : 'any';
+    }
   }
   if (type === 'checkbox') { wrap.classList.add('checkbox'); wrap.append(input, labelEl); }
   else wrap.append(labelEl, input);
@@ -65,6 +68,11 @@ for (const [key, label] of [['packagingCost', 'Packaging · $/order'], ['shippin
 for (const [key, label] of [['markupPct', 'Markup · % (not profit margin)'], ['minPrice', 'Minimum net target · $/order'], ['roundTo', 'Round up to · $ (0 = whole cents)'], ['paymentPctFee', 'Payment processing · %'], ['paymentFixedFee', 'Fixed transaction fee · $']]) f('pricing-fields', 'settings', key, label);
 f('pricing-fields', 'settings', 'applyMarkupToFulfillment', 'Apply markup to fulfillment too', 'checkbox');
 f('pricing-fields', 'settings', 'paymentFeeEnabled', 'Cover payment processing fees', 'checkbox');
+f('profile-fields', 'profile', 'businessName', 'Business name', 'text');
+f('profile-fields', 'profile', 'contactLine', 'Contact · phone, email or website', 'text');
+f('profile-fields', 'profile', 'quoteValidDays', 'Quote valid for · days');
+f('profile-fields', 'profile', 'showJobNotes', 'Show job notes on the customer quote', 'checkbox');
+f('profile-fields', 'profile', 'quoteTerms', 'Terms printed on the quote · payment, lead time, revisions', 'textarea');
 
 function fillForm(next) {
   for (const { input, scope, key, type } of controls) {
@@ -79,7 +87,7 @@ function fillForm(next) {
   }
 }
 function readForm() {
-  const draft = { ...state, job: { ...state.job }, settings: { ...state.settings } };
+  const draft = { ...state, job: { ...state.job }, settings: { ...state.settings }, profile: { ...state.profile } };
   for (const { input, scope, key, type } of controls) {
     draft[scope][key] = type === 'checkbox' ? input.checked
       : type === 'number' || key === 'complexity' ? (input.value.trim() === '' ? NaN : Number(input.value)) : input.value;
@@ -107,7 +115,7 @@ function render(next = state) {
   showMode();
   let quote;
   try {
-    quote = calculate(next.job, next.settings); valid = true;
+    quote = calculate(next.job, next.settings); validateProfile(next.profile); valid = true;
     $('validation-error').hidden = true;
     $('parsed-time').textContent = `Parsed time: ${parseHours(next.job.printTimeInput).toFixed(2)} hr · ${quote.totalHours.toFixed(2)} hr for the order`;
   } catch (error) {
@@ -116,8 +124,9 @@ function render(next = state) {
     $('customer-price').textContent = '—'; $('unit-price').textContent = 'Correct the input to calculate a quote.';
     $('parsed-time').textContent = 'Only valid inputs are saved. Check the message beside the quote.';
     $('breakdown').replaceChildren(); $('allocation').replaceChildren(); $('quote-meta').replaceChildren();
+    closeCustomerQuote();
   }
-  for (const id of ['save-quote', 'copy-summary', 'export-backup', 'export-packet']) $(id).disabled = !valid;
+  for (const id of ['save-quote', 'copy-summary', 'customer-quote-open', 'export-backup', 'export-packet', 'download-backup']) $(id).disabled = !valid;
   $('batch-note').textContent = !next.job.batchEnabled ? 'Single part · batch pricing is off. Quantity is retained for later use.'
     : next.job.batchInputMode === 'wholeBatch' ? 'Whole batch: entered grams and time are plate totals. Only post-processing scales per part.'
       : 'Per part: entered grams and time are multiplied by quantity. Design and fixed overhead apply once.';
@@ -141,6 +150,50 @@ function render(next = state) {
     ['Rounding increment', next.settings.roundTo ? money(next.settings.roundTo) : 'Whole cents'],
     ['Fulfillment / marked up', `${money(quote.fulfillment)} · ${next.settings.applyMarkupToFulfillment ? 'Yes' : 'No'}`],
     ['Payment fees', next.settings.paymentFeeEnabled ? `${next.settings.paymentPctFee}% + ${money(next.settings.paymentFixedFee)}` : 'Off']]);
+  if (!$('customer-quote').hidden) buildCustomerQuote(next, quote);
+}
+// Customer-facing document: built only from text nodes, and only from the final order price.
+let quoteRef = '', quoteDate = new Date();
+const longDate = date => date.toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric' });
+function newQuoteRef(date) {
+  const pad = n => String(n).padStart(2, '0');
+  const tail = [...crypto.getRandomValues(new Uint8Array(2))].map(b => b.toString(16).padStart(2, '0')).join('').toUpperCase();
+  return `Q-${date.getFullYear()}${pad(date.getMonth() + 1)}${pad(date.getDate())}-${tail}`;
+}
+function buildCustomerQuote(next, q) {
+  const p = next.profile, doc = $('cq-doc');
+  const validUntil = new Date(quoteDate); validUntil.setDate(validUntil.getDate() + p.quoteValidDays);
+  const head = element('header', undefined, 'cq-head'), from = element('div', undefined, 'cq-from');
+  if (p.businessName) from.append(element('h2', p.businessName));
+  else from.append(element('p', 'Add your business name in section 06 · Customer quote.', 'cq-hint'));
+  if (p.contactLine) from.append(element('p', p.contactLine));
+  const meta = element('div', undefined, 'cq-meta'), dl = element('dl');
+  for (const [label, value] of [['Quote no.', quoteRef], ['Date', longDate(quoteDate)], ['Valid until', longDate(validUntil)]]) {
+    const row = element('div'); row.append(element('dt', label), element('dd', value)); dl.append(row);
+  }
+  meta.append(element('p', 'QUOTE', 'cq-title'), dl);
+  head.append(from, meta);
+  const table = element('table'), thead = element('thead'), headRow = element('tr');
+  for (const title of ['Description', 'Qty', 'Unit price', 'Amount']) headRow.append(element('th', title));
+  thead.append(headRow);
+  const body = element('tbody'), line = element('tr');
+  line.append(element('td', next.job.jobName || 'Custom 3D printed part'), element('td', String(q.quantity)),
+    element('td', money(q.unitPrice)), element('td', money(q.customerPays)));
+  body.append(line);
+  const foot = element('tfoot'), totalRow = element('tr'), label = element('td', 'Total (USD)');
+  label.colSpan = 3; totalRow.append(label, element('td', money(q.customerPays))); foot.append(totalRow);
+  table.append(thead, body, foot);
+  const parts = [head, table];
+  if (q.quantity > 1 && Math.round(q.unitPrice * 100) * q.quantity !== Math.round(q.customerPays * 100)) {
+    parts.push(element('p', 'Unit price is the order total divided by quantity, rounded to the cent. The total above is the amount due.', 'cq-note'));
+  }
+  if (p.showJobNotes && next.job.jobNotes) parts.push(element('h3', 'Notes'), element('p', next.job.jobNotes, 'cq-text'));
+  if (p.quoteTerms) parts.push(element('h3', 'Terms'), element('p', p.quoteTerms, 'cq-text'));
+  parts.push(element('p', 'All prices in US dollars.', 'cq-foot'));
+  doc.replaceChildren(...parts);
+}
+function closeCustomerQuote() {
+  $('customer-quote').hidden = true; document.body.classList.remove('quote-open');
 }
 function updateFromForm() {
   const draft = readForm(); render(draft);
@@ -196,9 +249,8 @@ for (const [id, exporter] of [['export-backup', exportBackup], ['export-packet',
   updateFromForm(); if (!valid) return;
   const raw = exporter(state); $('json-area').value = raw; await copy(raw, 'transfer-status');
 });
-for (const kind of ['backup', 'packet', 'legacy']) $(`import-${kind}`).addEventListener('click', () => {
-  const raw = $('json-area').value;
-  if (!window.confirm(`Import ${kind}? This replaces ${kind === 'packet' ? 'the current job and any included settings' : 'the workspace and saved quotes'}. Copy your current backup first.`)) return;
+function runImport(raw, kind, source = kind) {
+  if (!window.confirm(`Import ${source}? This replaces ${kind === 'packet' ? 'the current job and any included settings' : 'the workspace and saved quotes'}. Copy your current backup first.`)) return;
   try {
     const next = applyImport(storage, raw, kind, state);
     state = next; blocked = false; originalRaw = raw;
@@ -206,7 +258,40 @@ for (const kind of ['backup', 'packet', 'legacy']) $(`import-${kind}`).addEventL
     $('transfer-status').textContent = kind === 'legacy' ? 'Legacy inputs imported. Review order overhead and rounding. Legacy history is preserved as summaries; original storage is unchanged.'
       : kind === 'packet' ? 'Job Packet imported and recalculated. Included pricing settings were applied; otherwise this workspace’s settings were used.' : 'Backup imported and saved successfully.';
   } catch (error) { $('transfer-status').textContent = `Import rejected; current workspace unchanged. ${error.message}`; }
+}
+for (const kind of ['backup', 'packet', 'legacy']) $(`import-${kind}`).addEventListener('click', () => runImport($('json-area').value, kind));
+$('backup-file').addEventListener('change', async () => {
+  const input = $('backup-file'), file = input.files[0];
+  input.value = '';
+  if (!file) return;
+  // Reject before reading: 4 bytes per character is the UTF-8 ceiling for the JSON size limit.
+  if (file.size > MAX_JSON_CHARS * 4) {
+    $('transfer-status').textContent = 'Import rejected; current workspace unchanged. The file is too large to be a Calculator backup.';
+    return;
+  }
+  let raw;
+  try { raw = await file.text(); }
+  catch { $('transfer-status').textContent = 'Import rejected; current workspace unchanged. The file could not be read.'; return; }
+  runImport(raw, 'backup', `backup file “${file.name}”`);
 });
+$('download-backup').addEventListener('click', () => {
+  updateFromForm(); if (!valid) return;
+  const name = backupFileName();
+  const url = URL.createObjectURL(new Blob([exportBackup(state)], { type: 'application/json' }));
+  const link = element('a'); link.href = url; link.download = name;
+  document.body.append(link); link.click(); link.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+  $('transfer-status').textContent = `Downloaded ${name}. Keep it somewhere outside this browser.`;
+});
+$('customer-quote-open').addEventListener('click', () => {
+  updateFromForm(); if (!valid) return;
+  quoteDate = new Date(); quoteRef = newQuoteRef(quoteDate);
+  $('customer-quote').hidden = false; document.body.classList.add('quote-open');
+  buildCustomerQuote(state, calculate(state.job, state.settings));
+  $('customer-quote').scrollIntoView({ behavior: 'smooth' });
+});
+$('customer-quote-close').addEventListener('click', closeCustomerQuote);
+$('customer-quote-print').addEventListener('click', () => window.print());
 $('recover-raw').addEventListener('click', () => {
   $('json-area').value = originalRaw ?? '';
   $('transfer-status').textContent = originalRaw === null ? 'No original stored JSON was found.' : 'Original stored JSON shown unchanged. Copy it somewhere safe; this action does not import or overwrite anything.';

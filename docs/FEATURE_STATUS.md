@@ -1,4 +1,4 @@
-# Feature status — reconstructed v0.1
+# Feature status — v0.2
 
 Audit date: 2026-10-23. Current source lives in src/; the archive is historical evidence. Passing original characterization tests does not approve prototype defects.
 
@@ -20,7 +20,8 @@ Audit date: 2026-10-23. Current source lives in src/; the archive is historical 
 | Versioned persistence | Implemented, verified | Schema v1, reload, corrupt/future data preservation |
 | Legacy migration | Implemented, verified | Explicit mapping; old storage untouched; summaries retained |
 | Clipboard JSON backup/import | Implemented, verified | Deep validation, atomic failure, full round trip, text fallback |
-| Secondary file backup workflow | Deferred | Not required for the clipboard-first baseline |
+| Backup file download/upload | Implemented, verified | v0.2. Same validation/atomic import as text; native fixture and browser download/restore/rejection tests |
+| Backup schema version 2 + v1 migration | Implemented, verified | Quote profile added; committed v1 and v2 fixtures tested |
 | Job Packet import/export | Implemented contract, verified | v1 fixtures and round trips |
 | Separate live Scheduler compatibility | Unverified | Needs agreed real Scheduler export and two-way test |
 | Static build and Netlify configuration | Implemented, locally verified | clean dist; tests then build; no backend/functions |
@@ -30,7 +31,7 @@ Audit date: 2026-10-23. Current source lives in src/; the archive is historical 
 | Independent customer acceptance | Pending | Required realistic fixtures and usability review in DEFINITION_OF_DONE.md |
 | Mobile Safari / Firefox | Not tested | Chromium mobile emulation is not real-device/cross-browser certification |
 | Full offline/PWA install | Not implemented | Local-first means browser-local work, not offline cache installation |
-| Customer-ready PDF/branded quote | Future milestone | Human-readable copy summary only |
+| Customer-ready quote (print / save as PDF) | Implemented, verified | v0.2. Business name/contact/terms/validity; final price only, no internal costs; safe text; print-media browser test. No logo, tax or multi-line items |
 | Explicit per-unit pricing policy | Deferred | Order total is authoritative; no hidden switch |
 | Calibration/catalogs/spools/amortization | Deferred | Outside v1 baseline finish line |
 | AI/model estimates/slicing/cloud accounts | Deferred | Separate scopes and evidence required |

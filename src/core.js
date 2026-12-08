@@ -13,8 +13,13 @@ export const DEFAULT_JOB = Object.freeze({
   batchInputMode: 'perPart', designMinutes: 5, postMinutes: 10, complexity: 1,
   acquisitionCost: 0, acquisitionMode: 'order', acquisitionNotes: ''
 });
+// Business identity printed on customer quotes. Workspace-level, never part of a Job Packet.
+export const DEFAULT_PROFILE = Object.freeze({
+  businessName: '', contactLine: '', quoteValidDays: 14, quoteTerms: '', showJobNotes: false
+});
 export function defaultState() {
-  return { mode: 'seller', settings: { ...DEFAULT_SETTINGS }, job: { ...DEFAULT_JOB }, quotes: [], legacyQuotes: [] };
+  return { mode: 'seller', settings: { ...DEFAULT_SETTINGS }, job: { ...DEFAULT_JOB }, profile: { ...DEFAULT_PROFILE },
+    quotes: [], legacyQuotes: [] };
 }
 export function object(value, name) {
   if (!value || typeof value !== 'object' || Array.isArray(value)) throw new Error(`${name} must be an object.`);
@@ -89,6 +94,15 @@ export function validateJob(input) {
   text(result.materialId, 'Material ID', 200);
   text(result.printTimeInput, 'Print time', 80);
   parseHours(result.printTimeInput);
+  return result;
+}
+export function validateProfile(input) {
+  const result = record(input, DEFAULT_PROFILE, 'Quote profile');
+  text(result.businessName, 'Business name', 120);
+  text(result.contactLine, 'Contact line', 300);
+  text(result.quoteTerms, 'Quote terms', 2000);
+  number(result.quoteValidDays, 'Quote valid days', 1, 365);
+  if (!Number.isInteger(result.quoteValidDays)) throw new Error('Quote valid days must be a whole number.');
   return result;
 }
 // Always charge whole cents. Optional increments are whole cents, never fractions.

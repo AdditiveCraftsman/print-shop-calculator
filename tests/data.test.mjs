@@ -134,3 +134,49 @@ test('oversized histories, notes and unrecognized legacy fields reject', () => {
   const b = state(); b.job.jobNotes = 'x'.repeat(2001); assert.throws(() => exportBackup(b));
   assert.throws(() => importLegacy(JSON.stringify({ ...legacy(), unexpectedCost: 100 })));
 });
+
+// Backup version 2: workspace quote profile, with explicit version 1 migration.
+import { readFileSync } from 'node:fs';
+import { DEFAULT_PROFILE } from '../src/core.js';
+import { backupFileName, BACKUP_VERSION } from '../src/data.js';
+const fixture = name => readFileSync(new URL(`../examples/${name}`, import.meta.url), 'utf8');
+
+test('backups export as version 2 and round trip the quote profile', () => {
+  const s = state(); s.profile = { businessName: 'Shop <b>', contactLine: '787-555-0100', quoteValidDays: 30,
+    quoteTerms: 'Line one\nLine two', showJobNotes: true };
+  const raw = exportBackup(s);
+  assert.equal(JSON.parse(raw).version, 2); assert.equal(BACKUP_VERSION, 2);
+  assert.deepEqual(importBackup(raw), s);
+});
+test('committed version 1 backup migrates with the default quote profile and unchanged pricing', () => {
+  const raw = fixture('backup-v1.json'), old = JSON.parse(raw), migrated = importBackup(raw);
+  assert.deepEqual(migrated.profile, { ...DEFAULT_PROFILE });
+  assert.deepEqual(migrated.job, old.state.job); assert.deepEqual(migrated.settings, old.state.settings);
+  assert.deepEqual(calculate(migrated.job, migrated.settings), calculate(old.state.job, old.state.settings));
+});
+test('committed version 2 fixture imports and re-exports identically', () => {
+  const restored = importBackup(fixture('backup-v2.json'));
+  assert.equal(restored.profile.businessName, 'Example Print Shop');
+  assert.deepEqual(importBackup(exportBackup(restored)), restored);
+});
+test('version 1 backups carrying a profile, and version 2 backups missing one, reject', () => {
+  const v1 = JSON.parse(fixture('backup-v1.json')); v1.state.profile = { ...DEFAULT_PROFILE };
+  assert.throws(() => importBackup(JSON.stringify(v1)), /unsupported field profile/);
+  const v2 = JSON.parse(exportBackup(state())); delete v2.state.profile;
+  assert.throws(() => importBackup(JSON.stringify(v2)), /profile is required/);
+});
+test('invalid quote profile values reject atomically', () => {
+  for (const mutate of [p => p.quoteValidDays = 0, p => p.quoteValidDays = 1.5, p => p.quoteValidDays = 366,
+    p => p.businessName = 'x'.repeat(121), p => p.quoteTerms = 'x'.repeat(2001), p => p.showJobNotes = 'yes',
+    p => p.contactLine = 5, p => p.extra = 1, p => delete p.quoteTerms]) {
+    const b = JSON.parse(exportBackup(state())); mutate(b.state.profile);
+    assert.throws(() => importBackup(JSON.stringify(b)));
+  }
+});
+test('packet import keeps the workspace quote profile', () => {
+  const s = state(); s.profile.businessName = 'Keep me';
+  assert.equal(importPacket(exportPacket(state()), s).profile.businessName, 'Keep me');
+});
+test('backup file name uses the local calendar date', () => {
+  assert.equal(backupFileName(new Date(2026, 11, 7, 23, 59)), 'print-shop-backup-2026-12-07.json');
+});

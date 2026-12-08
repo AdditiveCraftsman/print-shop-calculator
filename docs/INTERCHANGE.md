@@ -1,6 +1,6 @@
-# Persistence and interchange — version 1
+# Persistence and interchange — backup version 2, Job Packet version 1
 
-Implementation: src/data.js and validators in src/core.js. Runnable fixtures: examples/backup-v1.json, examples/calculator-packet-v1.json, examples/scheduler-packet-v1.json. Tests: tests/data.test.mjs and tests/browser/calculator.spec.mjs.
+Implementation: src/data.js and validators in src/core.js. Runnable fixtures: examples/backup-v1.json, examples/backup-v2.json, examples/calculator-packet-v1.json, examples/scheduler-packet-v1.json. Tests: tests/data.test.mjs and tests/browser/calculator.spec.mjs.
 
 ## Workspace and backup
 
@@ -9,15 +9,23 @@ localStorage key: `print-shop-calculator:v1`. Stored value uses the same JSON en
 ```json
 {
   "type": "print-shop-calculator.backup",
-  "version": 1,
-  "exportedAt": "2026-10-23T12:00:00.000Z",
-  "state": { "mode": "seller", "job": {}, "settings": {}, "quotes": [], "legacyQuotes": [] }
+  "version": 2,
+  "exportedAt": "2026-12-08T12:00:00.000Z",
+  "state": { "mode": "seller", "job": {}, "settings": {}, "profile": {}, "quotes": [], "legacyQuotes": [] }
 }
 ```
 
-The empty job/settings above illustrate envelope placement only; they are invalid full records. Use the committed full fixture or export from the UI for a valid backup. Job/settings fields and defaults are exported as DEFAULT_JOB and DEFAULT_SETTINGS; all their fields are required in a backup. Unknown keys, wrong types, unsupported versions, invalid calculations and malformed nested records reject. State modes are maker/seller/operator.
+The empty job/settings above illustrate envelope placement only; they are invalid full records. Use the committed full fixture or export from the UI for a valid backup. Job/settings/profile fields and defaults are exported as DEFAULT_JOB, DEFAULT_SETTINGS and DEFAULT_PROFILE; all their fields are required in a version 2 backup. The storage key keeps its historical `:v1` name; the envelope version is authoritative. Unknown keys, wrong types, unsupported versions, invalid calculations and malformed nested records reject. State modes are maker/seller/operator.
 
-Primary workflow: Operator → Copy backup JSON; the editable textarea is populated whether clipboard succeeds or fails. Paste into that textarea and choose Import backup. Confirmation describes replacement of current settings/job/history. File backup import/download is not implemented; text portability is authoritative.
+Primary workflow: Operator → Copy backup JSON; the editable textarea is populated whether clipboard succeeds or fails. Paste into that textarea and choose Import backup. Confirmation describes replacement of current settings/job/history.
+
+File workflow: Operator → Download backup file saves the same version 2 JSON as `print-shop-backup-YYYY-MM-DD.json` (local date). Import backup file reads a chosen file and runs the identical validation and atomic import as pasted text. Files larger than 4 × the character limit are rejected before reading. Only versioned backups import from a file; legacy and Job Packet text still use the textarea.
+
+## Quote profile and version 1 migration
+
+Version 2 adds `state.profile`, the business identity printed on customer quotes: `businessName` (text ≤120), `contactLine` (≤300), `quoteTerms` (≤2,000), `quoteValidDays` (integer 1–365) and `showJobNotes` (boolean). It belongs to the workspace, is never exported in a Job Packet, and Job Packet import keeps the current profile. It does not affect any price.
+
+Version 1 backups still import: their state must contain exactly the version 1 fields and receives DEFAULT_PROFILE (empty name/contact/terms, 14 days, notes hidden). A version 1 envelope that contains a profile rejects instead of being guessed at; a version 2 envelope without one rejects. Exports are always version 2. Pricing from a migrated version 1 backup is unchanged (tested against the committed fixture). Older v0.1 builds cannot read version 2 backups.
 
 Saved full quotes have `{id, createdAt, job, settings}`. ID must be unique text <=200 characters, createdAt a parseable date <=100 characters, and snapshots must pass the same economics validation. Up to 100 full quotes are kept; saving a new one beyond that retains the most recent 100 and states this policy in the UI. The saved price is recalculated from snapshots under this schema's rules, not an immutable accounting invoice. Legacy history has up to 100 validated summaries and no invented inputs.
 

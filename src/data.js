@@ -1,19 +1,23 @@
-import { DEFAULT_JOB, DEFAULT_SETTINGS, defaultState, validateJob, validateSettings,
-  calculate, object, allowed, number, text } from './core.js';
+import { DEFAULT_JOB, DEFAULT_SETTINGS, DEFAULT_PROFILE, defaultState, validateJob, validateSettings,
+  validateProfile, calculate, object, allowed, number, text } from './core.js';
 
 export const BACKUP_TYPE = 'print-shop-calculator.backup';
 export const PACKET_TYPE = 'print-shop.job';
 export const STORAGE_KEY = 'print-shop-calculator:v1';
 export const LEGACY_KEY = 'print_cost_single_file_v3';
+// Version 2 adds the workspace quote profile. Version 1 backups still import with default profile values.
+export const BACKUP_VERSION = 2;
+export const MAX_JSON_CHARS = 5e6;
 
 function list(value, name) {
   if (!Array.isArray(value) || value.length > 100) throw new Error(`${name} must be a list of at most 100 entries.`);
   return value;
 }
 export function validateState(input) {
-  allowed(input, ['mode', 'job', 'settings', 'quotes', 'legacyQuotes'], 'State');
+  allowed(input, ['mode', 'job', 'settings', 'profile', 'quotes', 'legacyQuotes'], 'State');
   if (!['maker', 'seller', 'operator'].includes(input.mode)) throw new Error('Unsupported workspace mode.');
-  const job = validateJob(input.job), settings = validateSettings(input.settings);
+  if (!Object.hasOwn(input, 'profile')) throw new Error('State.profile is required.');
+  const job = validateJob(input.job), settings = validateSettings(input.settings), profile = validateProfile(input.profile);
   calculate(job, settings);
   const quotes = list(input.quotes, 'Quotes').map(q => {
     allowed(q, ['id', 'createdAt', 'job', 'settings'], 'Quote');
@@ -33,14 +37,14 @@ export function validateState(input) {
     if (!Number.isInteger(q.qty)) throw new Error('Legacy quantity must be a whole number.');
     return { ...q };
   });
-  return { mode: input.mode, job, settings, quotes, legacyQuotes };
+  return { mode: input.mode, job, settings, profile, quotes, legacyQuotes };
 }
 export function backupObject(state) {
-  return { type: BACKUP_TYPE, version: 1, exportedAt: new Date().toISOString(), state: validateState(state) };
+  return { type: BACKUP_TYPE, version: BACKUP_VERSION, exportedAt: new Date().toISOString(), state: validateState(state) };
 }
 export function exportBackup(state) { return JSON.stringify(backupObject(state), null, 2); }
 function parse(raw) {
-  if (typeof raw !== 'string' || raw.length > 5e6) throw new Error('JSON must be text no larger than 5 MB.');
+  if (typeof raw !== 'string' || raw.length > MAX_JSON_CHARS) throw new Error('JSON must be text no larger than 5 MB.');
   try { return object(JSON.parse(raw), 'JSON'); }
   catch (error) { throw new Error(`Cannot read JSON: ${error.message}`); }
 }
@@ -48,10 +52,21 @@ export function importBackup(raw) {
   const data = parse(raw);
   if (data.type !== BACKUP_TYPE) throw new Error('This is not a versioned Calculator backup. Use the legacy import for old raw backups.');
   allowed(data, ['type', 'version', 'exportedAt', 'state'], 'Backup');
-  if (data.version !== 1) throw new Error(`Unsupported backup version: ${String(data.version)}. Original data was not changed.`);
+  if (data.version !== 1 && data.version !== BACKUP_VERSION) {
+    throw new Error(`Unsupported backup version: ${String(data.version)}. Original data was not changed.`);
+  }
   text(data.exportedAt, 'Export date', 100);
   if (!Number.isFinite(Date.parse(data.exportedAt))) throw new Error('Backup export date is invalid.');
+  if (data.version === 1) {
+    // Explicit v1 → v2 migration: v1 had no profile field; reject one rather than guess its meaning.
+    allowed(data.state, ['mode', 'job', 'settings', 'quotes', 'legacyQuotes'], 'Version 1 state');
+    return validateState({ ...data.state, profile: { ...DEFAULT_PROFILE } });
+  }
   return validateState(data.state);
+}
+export function backupFileName(date = new Date()) {
+  const pad = n => String(n).padStart(2, '0');
+  return `print-shop-backup-${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}.json`;
 }
 export function exportPacket(state) {
   const s = validateState(state);

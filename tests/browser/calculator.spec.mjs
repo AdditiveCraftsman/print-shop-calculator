@@ -71,7 +71,7 @@ test('clipboard-first backup round trip and rejected imports preserve workspace'
   await page.locator('#job-jobName').fill('Backup fixture');
   await page.getByRole('button', { name: 'Copy backup JSON', exact: true }).click();
   const raw = await page.locator('#json-area').inputValue();
-  expect(JSON.parse(raw).version).toBe(1);
+  expect(JSON.parse(raw).version).toBe(2);
   await page.locator('#job-gramsInput').fill('200');
   await page.locator('#json-area').fill(raw);
   await page.getByRole('button', { name: 'Import backup', exact: true }).click();
@@ -128,4 +128,79 @@ test('layout fits viewport and exposes a visible quote with labeled inputs', asy
   await page.locator('#customer-price').scrollIntoViewIfNeeded();
   await expect(page.locator('#customer-price')).toBeVisible();
   await page.screenshot({ path: `recovery-screenshots/reconstructed-${testInfo.project.name}.png`, fullPage: false });
+});
+
+test('backup file downloads, restores, and rejected files leave the workspace unchanged', async ({ page }) => {
+  await page.goto('/'); await page.getByRole('button', { name: 'Operator', exact: true }).click();
+  await page.locator('#job-jobName').fill('File fixture');
+  await page.locator('#profile-businessName').fill('File Shop');
+  const [download] = await Promise.all([page.waitForEvent('download'),
+    page.getByRole('button', { name: 'Download backup file', exact: true }).click()]);
+  expect(download.suggestedFilename()).toMatch(/^print-shop-backup-\d{4}-\d{2}-\d{2}\.json$/);
+  const raw = (await import('node:fs')).readFileSync(await download.path(), 'utf8');
+  expect(JSON.parse(raw).version).toBe(2);
+  expect(JSON.parse(raw).state.profile.businessName).toBe('File Shop');
+  await page.locator('#job-gramsInput').fill('250'); await page.locator('#profile-businessName').fill('Changed');
+  await page.locator('#backup-file').setInputFiles({ name: 'restore.json', mimeType: 'application/json', buffer: Buffer.from(raw) });
+  await expect(page.locator('#transfer-status')).toContainText('successfully');
+  await expect(page.locator('#job-gramsInput')).toHaveValue('100');
+  await expect(page.locator('#profile-businessName')).toHaveValue('File Shop');
+  for (const bad of ['{broken', JSON.stringify({ ...JSON.parse(raw), version: 999 })]) {
+    await page.locator('#job-jobName').fill('Keep this');
+    await page.locator('#backup-file').setInputFiles({ name: 'bad.json', mimeType: 'application/json', buffer: Buffer.from(bad) });
+    await expect(page.locator('#transfer-status')).toContainText('unchanged');
+    await expect(page.locator('#job-jobName')).toHaveValue('Keep this');
+  }
+  await page.reload(); await expect(page.locator('#job-jobName')).toHaveValue('Keep this');
+});
+test('version 1 backup pasted into the textarea imports with default quote details', async ({ page }) => {
+  const v1 = (await import('node:fs')).readFileSync(new URL('../../examples/backup-v1.json', import.meta.url), 'utf8');
+  await page.goto('/'); await page.getByRole('button', { name: 'Operator', exact: true }).click();
+  await page.locator('#profile-businessName').fill('Will be replaced');
+  await page.locator('#json-area').fill(v1);
+  await page.getByRole('button', { name: 'Import backup', exact: true }).click();
+  await expect(page.locator('#transfer-status')).toContainText('successfully');
+  await expect(page.locator('#profile-businessName')).toHaveValue('');
+  await expect(page.locator('#profile-quoteValidDays')).toHaveValue('14');
+});
+test('customer quote shows only the client price, renders text safely and prints alone', async ({ page }) => {
+  await page.goto('/');
+  await page.locator('#job-jobName').fill('Gate latch <img src=x onerror=alert(1)>');
+  await page.locator('#job-jobNotes').fill('Internal: use leftover PETG');
+  await page.locator('#job-batchEnabled').check(); await page.locator('#job-quantity').fill('3');
+  await page.locator('#profile-businessName').fill('AdditiveCraftsman <b>bold</b>');
+  await page.locator('#profile-contactLine').fill('787-555-0100');
+  await page.locator('#profile-quoteTerms').fill('50% deposit.\nReady in 5 days.');
+  await expect(page.locator('#customer-price')).toHaveText('$41.00');
+  await page.getByRole('button', { name: 'Customer quote', exact: true }).click();
+  const doc = page.locator('#cq-doc');
+  await expect(doc).toBeVisible();
+  await expect(doc).toContainText('AdditiveCraftsman <b>bold</b>');
+  await expect(doc).toContainText('Gate latch <img src=x onerror=alert(1)>');
+  await expect(doc.locator('img, b')).toHaveCount(0);
+  await expect(doc.locator('tfoot')).toContainText('$41.00');
+  await expect(doc).toContainText('$13.67');
+  await expect(doc).toContainText('Unit price is the order total divided by quantity');
+  await expect(doc).toContainText(/Q-\d{8}-[0-9A-F]{4}/);
+  await expect(doc).toContainText('Ready in 5 days.');
+  for (const internal of ['Net target', 'Markup', 'fee', 'Material', 'Internal: use leftover PETG']) await expect(doc).not.toContainText(internal);
+  await page.locator('#profile-showJobNotes').check();
+  await expect(doc).toContainText('Internal: use leftover PETG');
+  await page.emulateMedia({ media: 'print' });
+  await expect(page.locator('#job-form')).toBeHidden();
+  await expect(page.locator('.cq-toolbar')).toBeHidden();
+  await expect(doc).toBeVisible();
+  await page.emulateMedia({ media: 'screen' });
+  await page.getByRole('button', { name: 'Close', exact: true }).click();
+  await expect(page.locator('#customer-quote')).toBeHidden();
+  await page.reload(); await expect(page.locator('#profile-businessName')).toHaveValue('AdditiveCraftsman <b>bold</b>');
+});
+test('invalid quote details block saving and close the customer quote', async ({ page }) => {
+  await page.goto('/'); await page.getByRole('button', { name: 'Customer quote', exact: true }).click();
+  await expect(page.locator('#cq-doc')).toContainText('Add your business name');
+  await page.locator('#profile-quoteValidDays').fill('0');
+  await expect(page.locator('#validation-error')).toContainText('Quote valid days');
+  await expect(page.locator('#customer-quote')).toBeHidden();
+  await expect(page.locator('#customer-quote-open')).toBeDisabled();
+  await expect(page.locator('#download-backup')).toBeDisabled();
 });
