@@ -1,5 +1,7 @@
 # Print Shop Calculator
 
+**[Try the live demo →](https://print-shop-calculator.netlify.app/)** · No installation or account required.
+
 Print Shop Calculator turns a slicer’s filament and time estimates into a customer quote. Enter one part or a whole plate to see what the order costs to make, what to charge, and how much each part averages. Version 0.2 runs entirely in the browser with static HTML, CSS, and JavaScript. You can print customer quotes and back up your workspace by file or clipboard. Maker, Seller, and Operator share the same pricing model.
 
 ![Seller mode quoting three clips at 50 g and two hours per clip: customer total $32.50, average $10.83 per part, and the full cost breakdown adding up to a $25.70 order cost.](docs/images/three-clip-quote.png)
