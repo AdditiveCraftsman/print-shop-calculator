@@ -1,6 +1,6 @@
 # Verify Print Shop Calculator with four example quotes
 
-Use these practice jobs to check the reconstructed calculator. Enter the numbers in **Seller** mode. Compare the line items under **Where the money goes** before comparing the **Customer order total**. All amounts are USD.
+Use these practice jobs to check the calculator by hand. The same four quotes also run as automated tests (`tests/guide.test.mjs` for the math, and a browser test that follows these steps), so this answer key fails the build if a price ever changes. Enter the numbers in **Seller** mode. Compare the line items under **Where the money goes** before comparing the **Customer order total**. All amounts are USD.
 
 ## Set up a practice workspace
 

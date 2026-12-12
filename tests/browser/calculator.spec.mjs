@@ -204,3 +204,51 @@ test('invalid quote details block saving and close the customer quote', async ({
   await expect(page.locator('#customer-quote-open')).toBeDisabled();
   await expect(page.locator('#download-backup')).toBeDisabled();
 });
+test('QUOTE_VERIFICATION_GUIDE click path produces the answer key', async ({ page }) => {
+  await page.goto('/'); await page.getByRole('button', { name: 'Seller', exact: true }).click();
+  const fill = (key, value) => page.locator(`#${key}`).fill(String(value));
+  const tick = (key, on) => on ? page.locator(`#${key}`).check() : page.locator(`#${key}`).uncheck();
+  const price = page.locator('#customer-price');
+  async function shared() {
+    await page.getByRole('button', { name: 'New job', exact: true }).click();
+    await page.locator('#settings-scenarioPreset').selectOption('pickup');
+    for (const [key, value] of Object.entries({ materialCostPerKg: 20, printerWatts: 200, kwhRate: 0.33, machineRatePerHr: 1,
+      laborRate: 30, overheadFixed: 0, packagingCost: 0, shippingLabelCost: 0, deliveryMiles: 0, deliveryMinutes: 0,
+      tollsEtcCost: 0, markupPct: 0, minPrice: 0, roundTo: 0, paymentPctFee: 2.8, paymentFixedFee: 0.3 })) await fill(`settings-${key}`, value);
+    await tick('settings-applyMarkupToFulfillment', false); await tick('settings-paymentFeeEnabled', false);
+    for (const [key, value] of Object.entries({ wastePct: 0, designMinutes: 0, postMinutes: 0, acquisitionCost: 0 })) await fill(`job-${key}`, value);
+    await tick('job-batchEnabled', false);
+    await page.locator('#job-complexity').selectOption('1'); await page.locator('#job-acquisitionMode').selectOption('order');
+  }
+  await shared(); await fill('job-gramsInput', 100); await fill('job-printTimeInput', '5');
+  await expect(page.locator('#parsed-time')).toContainText('5.00 hr'); await expect(price).toHaveText('$7.33');
+
+  await shared(); await fill('job-gramsInput', 50); await fill('job-wastePct', 10); await fill('job-printTimeInput', '2h');
+  await tick('job-batchEnabled', true); await fill('job-quantity', 3); await page.locator('#job-batchInputMode').selectOption('perPart');
+  await fill('job-designMinutes', 10); await fill('job-postMinutes', 6);
+  await fill('settings-overheadFixed', 2); await fill('settings-markupPct', 25); await fill('settings-roundTo', 0.5);
+  await expect(price).toHaveText('$32.50');
+  await expect(page.locator('#allocation')).toContainText('$13.23'); await expect(page.locator('#allocation')).toContainText('$6.23');
+
+  await shared(); await fill('job-gramsInput', 250); await fill('job-printTimeInput', '3:45');
+  await tick('job-batchEnabled', true); await fill('job-quantity', 4); await page.locator('#job-batchInputMode').selectOption('wholeBatch');
+  await fill('job-designMinutes', 12); await fill('job-postMinutes', 4); await page.locator('#job-complexity').selectOption('1.25');
+  await fill('settings-overheadFixed', 3); await fill('job-acquisitionCost', 12); await page.locator('#job-acquisitionMode').selectOption('spread');
+  await expect(price).toHaveText('$41.50');
+  await page.locator('#job-acquisitionMode').selectOption('ignore'); await expect(price).toHaveText('$29.50');
+
+  await shared(); await fill('job-jobName', 'Test 4 - Shipped spacer'); await fill('job-gramsInput', 50); await fill('job-printTimeInput', '45m');
+  await page.locator('#settings-scenarioPreset').selectOption('shipping');
+  await expect(page.locator('#settings-packagingCost')).toHaveValue('2');
+  await expect(page.locator('#settings-applyMarkupToFulfillment')).toBeChecked();
+  await fill('settings-markupPct', 25); await fill('settings-minPrice', 15.2); await fill('settings-roundTo', 0.5);
+  await tick('settings-paymentFeeEnabled', true);
+  await expect(price).toHaveText('$16.50');
+  await expect(page.locator('#quote-meta')).toContainText('$15.50'); await expect(page.locator('#quote-meta')).toContainText('$15.74');
+  await page.getByRole('button', { name: 'Save quote', exact: true }).click();
+  await fill('job-printTimeInput', '10min'); await expect(page.locator('#save-quote')).toBeDisabled();
+  await page.getByRole('button', { name: 'Operator', exact: true }).click();
+  await page.getByRole('button', { name: 'Reopen quote', exact: true }).first().click();
+  await expect(page.locator('#job-printTimeInput')).toHaveValue('45m'); await expect(price).toHaveText('$16.50');
+  await page.reload(); await expect(price).toHaveText('$16.50');
+});

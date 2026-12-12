@@ -2,7 +2,7 @@
 
 Read PROJECT_BRIEF.md, docs/CURRENT_STATE.md and docs/ROADMAP.md first. Business rules live in docs/BUSINESS_RULES.md; interchange requirements live in docs/INTERCHANGE.md. Do not duplicate their specifications in other documents.
 
-- Current stage: reconstructed v0.1 baseline under release qualification. Read docs/DEFINITION_OF_DONE.md for the bounded v1 finish line. New work must be authorized by the current task; archived prototype behavior is not an approved requirement.
+- Current stage: v0.2 in production (customer quote, backup files) on the path to v1. Read docs/DEFINITION_OF_DONE.md for the bounded v1 finish line. New work must be authorized by the current task; archived prototype behavior is not an approved requirement.
 - Preserve business correctness and static, local-first, simple Netlify deployment. Architecture/tooling remain open to evidence; neither single-file HTML nor the historically reported modular split is mandatory.
 - Inspect Git status and checkpoint before meaningful changes. Do not discard user work, force-push, clear browser storage, or modify the live Netlify deployment during recovery.
 - Keep recovered files byte-identical; archive contradictory/outdated documents with provenance. Read archive/context/INITIAL_INTAKE.md only as historical context.
