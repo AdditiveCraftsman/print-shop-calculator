@@ -1,10 +1,10 @@
 # Verify Print Shop Calculator with four example quotes
 
-Use these practice jobs to check the reconstructed v0.1 calculator. Enter the numbers in **Seller** mode. Compare the line items under **Where the money goes** before comparing the **Customer order total**. All amounts are USD.
+Use these practice jobs to check the reconstructed calculator. Enter the numbers in **Seller** mode. Compare the line items under **Where the money goes** before comparing the **Customer order total**. All amounts are USD.
 
 ## Set up a practice workspace
 
-1. From the project folder, run `npm.cmd run dev` and open [the local calculator](http://127.0.0.1:4173/). The intended page has **The print**, **Time & shop costs**, and **Pricing policy** sections. Use this local version for the guide. The old single-file Netlify prototype has different behavior.
+1. From the project folder, run `npm.cmd run dev` and open [the local calculator](http://127.0.0.1:4173/). The intended page has **The print**, **Time & shop costs**, and **Pricing policy** sections. Use this local version for the guide. The archived single-file prototype has different behavior.
 2. Open the local address in a fresh InPrivate or Incognito window to keep the examples separate from your saved quotes. Use the same window throughout, then close it when you finish.
 3. Select **Seller**. Before each example, click **New job** and confirm. This resets job inputs and retains shop settings. Apply the shared setup before every example so settings from one case cannot carry into the next.
 

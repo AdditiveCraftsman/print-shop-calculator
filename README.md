@@ -1,6 +1,26 @@
 # Print Shop Calculator
 
-Local-first 3D printing cost and pricing workspace with printable customer quotes and file/clipboard backups (v0.2). Static HTML/CSS/JavaScript, no runtime dependencies or backend. Maker/Seller/Operator share one calculation. The recovered Netlify prototype remains byte-identical in archive.
+Print Shop Calculator turns a slicer’s filament and time estimates into a customer quote. Enter one part or a whole plate to see what the order costs to make, what to charge, and how much each part averages. Version 0.2 runs entirely in the browser with static HTML, CSS, and JavaScript. You can print customer quotes and back up your workspace by file or clipboard. Maker, Seller, and Operator share the same pricing model.
+
+![Seller mode quoting three clips at 50 g and two hours per clip, with a customer total of $32.50 and an average price of $10.83 per part.](docs/images/three-clip-quote.png)
+
+## How three clips become a $32.50 quote
+
+Each clip takes **50 g of filament and two hours to print**. Three clips use six machine hours. The shop designs the clip once and finishes each copy by hand.
+
+| Order cost | Calculation | USD |
+| --- | --- | ---: |
+| Filament | 3 × 50 g × 1.10 for waste = 165 g at $20/kg | $3.30 |
+| Electricity | 0.2 kW × 6 hours × $0.33/kWh | $0.396 |
+| Machine time | 6 hours × $1/hour | $6.00 |
+| Design | 10 minutes once at $30/hour | $5.00 |
+| Finishing | 6 minutes per clip × 3 clips at $30/hour | $9.00 |
+| Fixed overhead | Once per order | $2.00 |
+| **Total order cost** | **Displayed as $25.70** | **$25.696** |
+
+The shop applies a **25% markup** to the exact cost. $25.696 × 1.25 = **$32.12**. Its pricing policy rounds up to the next $0.50, giving **$32.50 for the order**, or **$10.83 per clip** on average. This pickup example has zero fulfillment cost and payment fees are off.
+
+[Verify the math in the calculator](docs/QUOTE_VERIFICATION_GUIDE.md#quote-2--three-identical-clips-with-per-part-inputs) · [Explore the architecture](docs/architecture/ADR-002-static-reconstruction.md) · [Run it locally](#start)
 
 ## Start
 
@@ -25,7 +45,7 @@ This runs native truth/integrity tests, a clean dist build, then isolated deskto
 npm.cmd run preview
 ```
 
-Preview built assets on http://127.0.0.1:4173/ (stop the development server first). Netlify command: `npm test && npm run build`; publish: `dist`. Full browser checks run separately in the committed GitHub Actions workflow. The existing live Netlify site has not been replaced or connected to this repository.
+Preview built assets on http://127.0.0.1:4173/ (stop the development server first). Netlify command: `npm test && npm run build`; publish: `dist`. Full browser checks run separately in the committed GitHub Actions workflow. The [v0.2 release record](docs/CURRENT_STATE.md#v02-release--2026-12-08) documents the production deployment.
 
 ## Project knowledge
 
