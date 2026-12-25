@@ -5,8 +5,8 @@ export const BACKUP_TYPE = 'print-shop-calculator.backup';
 export const PACKET_TYPE = 'print-shop.job';
 export const STORAGE_KEY = 'print-shop-calculator:v1';
 export const LEGACY_KEY = 'print_cost_single_file_v3';
-// Version 2 adds the workspace quote profile. Version 1 backups still import with default profile values.
-export const BACKUP_VERSION = 2;
+// Version 2 added the workspace quote profile; version 3 adds its deposit percentage. Older versions still import.
+export const BACKUP_VERSION = 3;
 export const MAX_JSON_CHARS = 5e6;
 
 function list(value, name) {
@@ -52,15 +52,22 @@ export function importBackup(raw) {
   const data = parse(raw);
   if (data.type !== BACKUP_TYPE) throw new Error('This is not a versioned Calculator backup. Use the legacy import for old raw backups.');
   allowed(data, ['type', 'version', 'exportedAt', 'state'], 'Backup');
-  if (data.version !== 1 && data.version !== BACKUP_VERSION) {
+  if (![1, 2, BACKUP_VERSION].includes(data.version)) {
     throw new Error(`Unsupported backup version: ${String(data.version)}. Original data was not changed.`);
   }
   text(data.exportedAt, 'Export date', 100);
   if (!Number.isFinite(Date.parse(data.exportedAt))) throw new Error('Backup export date is invalid.');
   if (data.version === 1) {
-    // Explicit v1 → v2 migration: v1 had no profile field; reject one rather than guess its meaning.
+    // Explicit v1 migration: v1 had no profile field; reject one rather than guess its meaning.
     allowed(data.state, ['mode', 'job', 'settings', 'quotes', 'legacyQuotes'], 'Version 1 state');
     return validateState({ ...data.state, profile: { ...DEFAULT_PROFILE } });
+  }
+  if (data.version === 2) {
+    // Explicit v2 migration: same profile without a deposit. Off by default, so existing quotes print unchanged.
+    object(data.state, 'Version 2 state');
+    if (!Object.hasOwn(data.state, 'profile')) throw new Error('State.profile is required.');
+    allowed(data.state.profile, Object.keys(DEFAULT_PROFILE).filter(key => key !== 'depositPct'), 'Version 2 quote profile');
+    return validateState({ ...data.state, profile: { ...data.state.profile, depositPct: DEFAULT_PROFILE.depositPct } });
   }
   return validateState(data.state);
 }

@@ -137,15 +137,15 @@ test('oversized histories, notes and unrecognized legacy fields reject', () => {
 
 // Backup version 2: workspace quote profile, with explicit version 1 migration.
 import { readFileSync } from 'node:fs';
-import { DEFAULT_PROFILE } from '../src/core.js';
+import { DEFAULT_PROFILE, splitDeposit } from '../src/core.js';
 import { backupFileName, BACKUP_VERSION } from '../src/data.js';
 const fixture = name => readFileSync(new URL(`../examples/${name}`, import.meta.url), 'utf8');
 
-test('backups export as version 2 and round trip the quote profile', () => {
-  const s = state(); s.profile = { businessName: 'Shop <b>', contactLine: '787-555-0100', quoteValidDays: 30,
+test('backups export as version 3 and round trip the quote profile', () => {
+  const s = state(); s.profile = { businessName: 'Shop <b>', contactLine: '787-555-0100', quoteValidDays: 30, depositPct: 50,
     quoteTerms: 'Line one\nLine two', showJobNotes: true };
   const raw = exportBackup(s);
-  assert.equal(JSON.parse(raw).version, 2); assert.equal(BACKUP_VERSION, 2);
+  assert.equal(JSON.parse(raw).version, 3); assert.equal(BACKUP_VERSION, 3);
   assert.deepEqual(importBackup(raw), s);
 });
 test('committed version 1 backup migrates with the default quote profile and unchanged pricing', () => {
@@ -154,19 +154,51 @@ test('committed version 1 backup migrates with the default quote profile and unc
   assert.deepEqual(migrated.job, old.state.job); assert.deepEqual(migrated.settings, old.state.settings);
   assert.deepEqual(calculate(migrated.job, migrated.settings), calculate(old.state.job, old.state.settings));
 });
-test('committed version 2 fixture imports and re-exports identically', () => {
-  const restored = importBackup(fixture('backup-v2.json'));
+test('committed version 2 fixture keeps every quote detail and gains a deposit that is off', () => {
+  const old = JSON.parse(fixture('backup-v2.json')).state;
+  assert.deepEqual(importBackup(fixture('backup-v2.json')), { ...old, profile: { ...old.profile, depositPct: 0 } });
+});
+test('a browser holding version 2 data loads without pausing autosave and saves as version 3', () => {
+  let stored = fixture('backup-v2.json');
+  const storage = { getItem: () => stored, setItem: (_, value) => { stored = value; } };
+  const loaded = loadWorkspace(storage);
+  assert.equal(loaded.blocked, false); assert.equal(loaded.state.profile.businessName, 'Example Print Shop');
+  saveWorkspace(storage, loaded.state);
+  assert.equal(JSON.parse(stored).version, 3); assert.deepEqual(loadWorkspace(storage).state, loaded.state);
+});
+test('version 2 backups carrying a deposit, and version 3 backups missing one, reject', () => {
+  const v2 = JSON.parse(fixture('backup-v2.json')); v2.state.profile.depositPct = 50;
+  assert.throws(() => importBackup(JSON.stringify(v2)), /unsupported field depositPct/);
+  const v3 = JSON.parse(exportBackup(state())); delete v3.state.profile.depositPct;
+  assert.throws(() => importBackup(JSON.stringify(v3)), /depositPct is required/);
+});
+test('deposit and balance always add up to the exact order total', () => {
+  assert.deepEqual(splitDeposit(80, 50), { deposit: 40, balance: 40 });
+  assert.deepEqual(splitDeposit(32.51, 50), { deposit: 16.26, balance: 16.25 });
+  assert.deepEqual(splitDeposit(41, 0), { deposit: 0, balance: 41 });
+  assert.deepEqual(splitDeposit(41, 100), { deposit: 41, balance: 0 });
+  for (let cents = 1; cents < 20000; cents += 7) for (const pct of [12.5, 30, 33.33, 50, 99]) {
+    const { deposit, balance } = splitDeposit(cents / 100, pct);
+    assert.equal(Math.round(deposit * 100) + Math.round(balance * 100), cents); assert.ok(deposit >= 0 && balance >= 0);
+  }
+});
+test('committed version 3 fixture imports and re-exports identically', () => {
+  const restored = importBackup(fixture('backup-v3.json'));
+  assert.equal(restored.profile.depositPct, 50);
   assert.equal(restored.profile.businessName, 'Example Print Shop');
   assert.deepEqual(importBackup(exportBackup(restored)), restored);
 });
-test('version 1 backups carrying a profile, and version 2 backups missing one, reject', () => {
+test('version 1 backups carrying a profile, and current backups missing one, reject', () => {
   const v1 = JSON.parse(fixture('backup-v1.json')); v1.state.profile = { ...DEFAULT_PROFILE };
   assert.throws(() => importBackup(JSON.stringify(v1)), /unsupported field profile/);
-  const v2 = JSON.parse(exportBackup(state())); delete v2.state.profile;
-  assert.throws(() => importBackup(JSON.stringify(v2)), /profile is required/);
+  for (const raw of [fixture('backup-v2.json'), exportBackup(state())]) {
+    const b = JSON.parse(raw); delete b.state.profile;
+    assert.throws(() => importBackup(JSON.stringify(b)), /profile is required/);
+  }
 });
 test('invalid quote profile values reject atomically', () => {
   for (const mutate of [p => p.quoteValidDays = 0, p => p.quoteValidDays = 1.5, p => p.quoteValidDays = 366,
+    p => p.depositPct = -1, p => p.depositPct = 101, p => p.depositPct = '50',
     p => p.businessName = 'x'.repeat(121), p => p.quoteTerms = 'x'.repeat(2001), p => p.showJobNotes = 'yes',
     p => p.contactLine = 5, p => p.extra = 1, p => delete p.quoteTerms]) {
     const b = JSON.parse(exportBackup(state())); mutate(b.state.profile);

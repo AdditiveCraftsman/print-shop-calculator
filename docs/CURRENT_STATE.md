@@ -78,3 +78,7 @@ Validation (Linux, Node 22.23.5, Playwright Chromium headless shell): `npm run c
 ## Quote verification guide locked by tests — 2026-12-12
 
 docs/QUOTE_VERIFICATION_GUIDE.md (added by the user) was checked against the calculator: all four quotes and their variations match to the cent. Its answer key now runs as tests: tests/guide.test.mjs (5 native tests, exact and displayed values) and a browser test that follows the guide's click path on desktop and mobile. A deliberate break in post-processing math made two guide tests fail, confirming they catch pricing regressions. README screenshot retaken to include the full cost breakdown. These are practice rates; the v1 gate of four real jobs with real shop rates is still open.
+
+## v0.3 deposit on customer quotes — 2026-12-25
+
+Requested by the user. Section 06 gains a deposit percentage (0 = none); the customer quote prints the deposit and balance in dollars. Prices are unchanged. Backup version 3 carries the setting, and version 2 browser data migrates without losing quote details (tested by loading v0.2 data into the new build). `npm run check`: 76 native tests and 34 browser cases pass.

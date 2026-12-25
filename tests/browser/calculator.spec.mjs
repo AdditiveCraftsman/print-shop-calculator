@@ -71,7 +71,7 @@ test('clipboard-first backup round trip and rejected imports preserve workspace'
   await page.locator('#job-jobName').fill('Backup fixture');
   await page.getByRole('button', { name: 'Copy backup JSON', exact: true }).click();
   const raw = await page.locator('#json-area').inputValue();
-  expect(JSON.parse(raw).version).toBe(2);
+  expect(JSON.parse(raw).version).toBe(3);
   await page.locator('#job-gramsInput').fill('200');
   await page.locator('#json-area').fill(raw);
   await page.getByRole('button', { name: 'Import backup', exact: true }).click();
@@ -138,7 +138,7 @@ test('backup file downloads, restores, and rejected files leave the workspace un
     page.getByRole('button', { name: 'Download backup file', exact: true }).click()]);
   expect(download.suggestedFilename()).toMatch(/^print-shop-backup-\d{4}-\d{2}-\d{2}\.json$/);
   const raw = (await import('node:fs')).readFileSync(await download.path(), 'utf8');
-  expect(JSON.parse(raw).version).toBe(2);
+  expect(JSON.parse(raw).version).toBe(3);
   expect(JSON.parse(raw).state.profile.businessName).toBe('File Shop');
   await page.locator('#job-gramsInput').fill('250'); await page.locator('#profile-businessName').fill('Changed');
   await page.locator('#backup-file').setInputFiles({ name: 'restore.json', mimeType: 'application/json', buffer: Buffer.from(raw) });
@@ -251,4 +251,32 @@ test('QUOTE_VERIFICATION_GUIDE click path produces the answer key', async ({ pag
   await page.getByRole('button', { name: 'Reopen quote', exact: true }).first().click();
   await expect(page.locator('#job-printTimeInput')).toHaveValue('45m'); await expect(price).toHaveText('$16.50');
   await page.reload(); await expect(price).toHaveText('$16.50');
+});
+
+test('deposit prints exact amounts on the customer quote and never changes the price', async ({ page }) => {
+  await page.goto('/');
+  const price = page.locator('#customer-price'), doc = page.locator('#cq-doc'), deposit = page.locator('#profile-depositPct');
+  await expect(price).toHaveText('$17.00'); await expect(deposit).toHaveValue('0');
+  await page.getByRole('button', { name: 'Customer quote', exact: true }).click();
+  await expect(doc).not.toContainText('Deposit'); await expect(doc).not.toContainText('Balance');
+  await deposit.fill('50');
+  await expect(doc.locator('.cq-payment')).toHaveText(['Deposit to start (50%)$8.50', 'Balance on delivery$8.50']);
+  await expect(price).toHaveText('$17.00');
+  await deposit.fill('100');
+  await expect(doc.locator('.cq-payment')).toHaveText(['Deposit to start (100%)$17.00']);
+  await deposit.fill('101');
+  await expect(page.locator('#validation-error')).toContainText('Deposit percentage');
+  await expect(page.locator('#customer-quote-open')).toBeDisabled();
+  await deposit.fill('50'); await page.reload(); await expect(deposit).toHaveValue('50');
+});
+test('quote details saved by v0.2 survive the upgrade', async ({ page }) => {
+  const v2 = (await import('node:fs')).readFileSync(new URL('../../examples/backup-v2.json', import.meta.url), 'utf8');
+  await page.goto('/'); await page.evaluate(raw => localStorage.setItem('print-shop-calculator:v1', raw), v2);
+  await page.reload();
+  await expect(page.locator('#storage-notice')).toBeHidden();
+  await expect(page.locator('#profile-businessName')).toHaveValue('Example Print Shop');
+  await expect(page.locator('#profile-depositPct')).toHaveValue('0');
+  await page.locator('#profile-depositPct').fill('50'); await page.reload();
+  await expect(page.locator('#profile-businessName')).toHaveValue('Example Print Shop');
+  await expect(page.locator('#profile-depositPct')).toHaveValue('50');
 });

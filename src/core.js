@@ -15,7 +15,7 @@ export const DEFAULT_JOB = Object.freeze({
 });
 // Business identity printed on customer quotes. Workspace-level, never part of a Job Packet.
 export const DEFAULT_PROFILE = Object.freeze({
-  businessName: '', contactLine: '', quoteValidDays: 14, quoteTerms: '', showJobNotes: false
+  businessName: '', contactLine: '', quoteValidDays: 14, depositPct: 0, quoteTerms: '', showJobNotes: false
 });
 export function defaultState() {
   return { mode: 'seller', settings: { ...DEFAULT_SETTINGS }, job: { ...DEFAULT_JOB }, profile: { ...DEFAULT_PROFILE },
@@ -103,7 +103,13 @@ export function validateProfile(input) {
   text(result.quoteTerms, 'Quote terms', 2000);
   number(result.quoteValidDays, 'Quote valid days', 1, 365);
   if (!Number.isInteger(result.quoteValidDays)) throw new Error('Quote valid days must be a whole number.');
+  number(result.depositPct, 'Deposit percentage', 0, 100);
   return result;
+}
+// Splits a final price for payment terms only; never changes it. Deposit + balance always equals the total.
+export function splitDeposit(total, pct) {
+  const cents = Math.round(total * 100), deposit = Math.round(cents * pct / 100 + 1e-7);
+  return { deposit: deposit / 100, balance: (cents - deposit) / 100 };
 }
 // Always charge whole cents. Optional increments are whole cents, never fractions.
 export function roundPrice(value, increment = 0) {

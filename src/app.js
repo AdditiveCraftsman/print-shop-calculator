@@ -1,4 +1,4 @@
-import { DEFAULT_JOB, calculate, parseHours, fulfillmentPreset, validateProfile } from './core.js';
+import { DEFAULT_JOB, calculate, parseHours, fulfillmentPreset, validateProfile, splitDeposit } from './core.js';
 import { loadWorkspace, saveWorkspace, applyImport, exportBackup, exportPacket, backupFileName, MAX_JSON_CHARS } from './data.js';
 
 const $ = id => document.getElementById(id);
@@ -71,6 +71,7 @@ f('pricing-fields', 'settings', 'paymentFeeEnabled', 'Cover payment processing f
 f('profile-fields', 'profile', 'businessName', 'Business name', 'text');
 f('profile-fields', 'profile', 'contactLine', 'Contact · phone, email or website', 'text');
 f('profile-fields', 'profile', 'quoteValidDays', 'Quote valid for · days');
+f('profile-fields', 'profile', 'depositPct', 'Deposit to start · % of total (0 = none)');
 f('profile-fields', 'profile', 'showJobNotes', 'Show job notes on the customer quote', 'checkbox');
 f('profile-fields', 'profile', 'quoteTerms', 'Terms printed on the quote · payment, lead time, revisions', 'textarea');
 
@@ -182,10 +183,19 @@ function buildCustomerQuote(next, q) {
   body.append(line);
   const foot = element('tfoot'), totalRow = element('tr'), label = element('td', 'Total (USD)');
   label.colSpan = 3; totalRow.append(label, element('td', money(q.customerPays))); foot.append(totalRow);
+  if (p.depositPct > 0) {
+    const { deposit, balance } = splitDeposit(q.customerPays, p.depositPct);
+    const rows = [[`Deposit to start (${p.depositPct}%)`, deposit]];
+    if (balance > 0) rows.push(['Balance on delivery', balance]);
+    for (const [title, amount] of rows) {
+      const row = element('tr', undefined, 'cq-payment'), cell = element('td', title);
+      cell.colSpan = 3; row.append(cell, element('td', money(amount))); foot.append(row);
+    }
+  }
   table.append(thead, body, foot);
   const parts = [head, table];
   if (q.quantity > 1 && Math.round(q.unitPrice * 100) * q.quantity !== Math.round(q.customerPays * 100)) {
-    parts.push(element('p', 'Unit price is the order total divided by quantity, rounded to the cent. The total above is the amount due.', 'cq-note'));
+    parts.push(element('p', 'Unit price is the order total divided by quantity, rounded to the cent. The total above is the price of the full order.', 'cq-note'));
   }
   if (p.showJobNotes && next.job.jobNotes) parts.push(element('h3', 'Notes'), element('p', next.job.jobNotes, 'cq-text'));
   if (p.quoteTerms) parts.push(element('h3', 'Terms'), element('p', p.quoteTerms, 'cq-text'));

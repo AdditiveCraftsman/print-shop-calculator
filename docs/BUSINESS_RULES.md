@@ -51,6 +51,8 @@ Rounding increments must be nonnegative whole-cent amounts up to $1,000,000; pro
 
 The rounded order total is authoritative. Per-unit customer price is an average; its two-decimal display need not multiply exactly to the order total. There is no per-unit pricing policy selector. Legacy hidden per-unit rounding is explicitly rejected rather than silently changed.
 
+The optional customer-quote deposit splits the final customer total and never changes it. Deposit is the percentage of the total rounded to the nearest cent; balance is the remainder, so both always sum to the total. The payment fee estimate still assumes one transaction: taking deposit and balance as two card payments incurs the processor's fixed fee twice.
+
 ## Batch allocation and presentation
 
 Every material/electricity/machine breakdown row shows the **order total**, fixing the prototype's per-input rows. Design, post, overhead, acquisition, production and fulfillment remain separate.

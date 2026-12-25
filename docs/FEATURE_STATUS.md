@@ -1,4 +1,4 @@
-# Feature status — v0.2
+# Feature status — v0.3
 
 Audit date: 2026-10-23. Current source lives in src/; the archive is historical evidence. Passing original characterization tests does not approve prototype defects.
 
@@ -21,7 +21,8 @@ Audit date: 2026-10-23. Current source lives in src/; the archive is historical 
 | Legacy migration | Implemented, verified | Explicit mapping; old storage untouched; summaries retained |
 | Clipboard JSON backup/import | Implemented, verified | Deep validation, atomic failure, full round trip, text fallback |
 | Backup file download/upload | Implemented, verified | v0.2. Same validation/atomic import as text; native fixture and browser download/restore/rejection tests |
-| Backup schema version 2 + v1 migration | Implemented, verified | Quote profile added; committed v1 and v2 fixtures tested |
+| Deposit and balance on customer quote | Implemented, verified | v0.3. Percentage of final total; exact-sum native test and browser test; price unchanged |
+| Backup schema version 3 + v1/v2 migration | Implemented, verified | Quote profile added; deposit percentage added in version 3; committed v1, v2 and v3 fixtures tested |
 | Job Packet import/export | Implemented contract, verified | v1 fixtures and round trips |
 | Separate live Scheduler compatibility | Unverified | Needs agreed real Scheduler export and two-way test |
 | Static build and Netlify configuration | Implemented, locally verified | clean dist; tests then build; no backend/functions |
