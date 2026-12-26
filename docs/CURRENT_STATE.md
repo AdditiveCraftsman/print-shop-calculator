@@ -92,3 +92,5 @@ Requested by the user. Section 06 gains a deposit percentage (0 = none); the cus
 ## v0.3.1 author credit — 2026-12-26
 
 Requested by the user for portfolio use: footer credit, page title/description/author metadata, desktop header byline (hidden at 700 px and below), and an optional generator credit on exported files (INTERCHANGE.md). The customer quote and copied summary carry no author credit; while a quote prints, the page title becomes the quote number so the browser's print header and PDF name stay unbranded. src/core.js is unchanged. `npm run check`: 79 native tests and 36 browser cases pass.
+
+Release: production deploy `6b2f58d36cc70b6648126634`, GitHub Actions run 51906657207 passed. Live checks: saved quote reopened at its original price; v1, v2, v3 and credited backups and old, Scheduler and credited Job Packets all imported. Rollback point: v0.3.0 deploy `6b2f4fd4e03ade804c89ea3f`.
