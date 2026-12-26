@@ -212,3 +212,29 @@ test('packet import keeps the workspace quote profile', () => {
 test('backup file name uses the local calendar date', () => {
   assert.equal(backupFileName(new Date(2026, 11, 7, 23, 59)), 'print-shop-backup-2026-12-07.json');
 });
+
+// Export credit: present on exported files, optional on import, absent from browser storage.
+test('exports carry the generator credit and app version, and import back unchanged', () => {
+  const s = state(), pkg = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
+  for (const raw of [exportBackup(s), exportPacket(s)]) {
+    assert.equal(JSON.parse(raw).generator, 'Print Shop Calculator by AdditiveCraftsman');
+    assert.equal(JSON.parse(raw).generatorVersion, pkg.version);
+  }
+  assert.deepEqual(importBackup(exportBackup(s)), s);
+  assert.deepEqual(importPacket(exportPacket(s), s), s);
+  const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
+  assert.ok(html.includes(`class="version">v${pkg.version}<`));
+});
+test('files without the credit still import, and a malformed credit rejects', () => {
+  for (const name of ['backup-v1.json', 'backup-v2.json', 'backup-v3.json']) {
+    assert.equal(Object.hasOwn(JSON.parse(fixture(name)), 'generator'), false); importBackup(fixture(name));
+  }
+  for (const name of ['calculator-packet-v1.json', 'scheduler-packet-v1.json']) importPacket(fixture(name), state());
+  for (const [raw, load] of [[exportBackup(state()), importBackup], [exportPacket(state()), r => importPacket(r, state())]]) {
+    for (const bad of [5, null, {}, 'x'.repeat(201)]) assert.throws(() => load(JSON.stringify({ ...JSON.parse(raw), generator: bad })), /generator/);
+  }
+});
+test('browser storage keeps the previous envelope without the credit', () => {
+  const storage = memory(); saveWorkspace(storage, state());
+  assert.deepEqual(Object.keys(JSON.parse(storage.getItem(STORAGE_KEY))), ['type', 'version', 'exportedAt', 'state']);
+});

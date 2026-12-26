@@ -302,6 +302,10 @@ $('customer-quote-open').addEventListener('click', () => {
 });
 $('customer-quote-close').addEventListener('click', closeCustomerQuote);
 $('customer-quote-print').addEventListener('click', () => window.print());
+// Browsers print the page title and use it as the PDF name; keep the client's copy free of app branding.
+const pageTitle = document.title;
+window.addEventListener('beforeprint', () => { if (!$('customer-quote').hidden) document.title = `Quote ${quoteRef}`; });
+window.addEventListener('afterprint', () => { document.title = pageTitle; });
 $('recover-raw').addEventListener('click', () => {
   $('json-area').value = originalRaw ?? '';
   $('transfer-status').textContent = originalRaw === null ? 'No original stored JSON was found.' : 'Original stored JSON shown unchanged. Copy it somewhere safe; this action does not import or overwrite anything.';

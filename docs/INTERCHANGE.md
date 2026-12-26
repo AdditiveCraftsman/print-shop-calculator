@@ -21,6 +21,10 @@ Primary workflow: Operator → Copy backup JSON; the editable textarea is popula
 
 File workflow: Operator → Download backup file saves the same version 3 JSON as `print-shop-backup-YYYY-MM-DD.json` (local date). Import backup file reads a chosen file and runs the identical validation and atomic import as pasted text. Files larger than 4 × the character limit are rejected before reading. Only versioned backups import from a file; legacy and Job Packet text still use the textarea.
 
+## Export credit
+
+Exported backups and Job Packets carry two optional top-level text fields (≤200 characters): `generator` ("Print Shop Calculator by AdditiveCraftsman") and `generatorVersion` (app version). They are informational: files without them import as before, and import ignores valid values. They are not written to browser storage, so v0.3.0 can still read it after a rollback. Builds before v0.3.1 reject files that contain them.
+
 ## Quote profile and version 1/2 migration
 
 Version 2 adds `state.profile`, the business identity printed on customer quotes: `businessName` (text ≤120), `contactLine` (≤300), `quoteTerms` (≤2,000), `quoteValidDays` (integer 1–365) and `showJobNotes` (boolean). It belongs to the workspace, is never exported in a Job Packet, and Job Packet import keeps the current profile. It does not affect any price.

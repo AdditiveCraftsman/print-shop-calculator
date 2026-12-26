@@ -18,3 +18,5 @@
   body.quote-open .cq-doc{border:0;padding:0;font-size:11pt}
   .cq-doc tr{break-inside:avoid}
 }
+.brand .byline{display:block;font-size:10.5px!important;margin-top:1px}footer a{color:inherit;text-underline-offset:2px}
+.credit{white-space:nowrap}@media(max-width:700px){.brand .byline{display:none}}

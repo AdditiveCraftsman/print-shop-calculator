@@ -8,6 +8,12 @@ export const LEGACY_KEY = 'print_cost_single_file_v3';
 // Version 2 added the workspace quote profile; version 3 adds its deposit percentage. Older versions still import.
 export const BACKUP_VERSION = 3;
 export const MAX_JSON_CHARS = 5e6;
+// Credit on exported files only. Optional and informational on import; never written to browser storage.
+export const APP_VERSION = '0.3.1';
+const GENERATOR = { generator: 'Print Shop Calculator by AdditiveCraftsman', generatorVersion: APP_VERSION };
+function checkGenerator(data) {
+  for (const key of Object.keys(GENERATOR)) if (Object.hasOwn(data, key)) text(data[key], key, 200);
+}
 
 function list(value, name) {
   if (!Array.isArray(value) || value.length > 100) throw new Error(`${name} must be a list of at most 100 entries.`);
@@ -42,7 +48,7 @@ export function validateState(input) {
 export function backupObject(state) {
   return { type: BACKUP_TYPE, version: BACKUP_VERSION, exportedAt: new Date().toISOString(), state: validateState(state) };
 }
-export function exportBackup(state) { return JSON.stringify(backupObject(state), null, 2); }
+export function exportBackup(state) { return JSON.stringify({ ...GENERATOR, ...backupObject(state) }, null, 2); }
 function parse(raw) {
   if (typeof raw !== 'string' || raw.length > MAX_JSON_CHARS) throw new Error('JSON must be text no larger than 5 MB.');
   try { return object(JSON.parse(raw), 'JSON'); }
@@ -51,7 +57,8 @@ function parse(raw) {
 export function importBackup(raw) {
   const data = parse(raw);
   if (data.type !== BACKUP_TYPE) throw new Error('This is not a versioned Calculator backup. Use the legacy import for old raw backups.');
-  allowed(data, ['type', 'version', 'exportedAt', 'state'], 'Backup');
+  allowed(data, ['type', 'version', 'exportedAt', 'state', ...Object.keys(GENERATOR)], 'Backup');
+  checkGenerator(data);
   if (![1, 2, BACKUP_VERSION].includes(data.version)) {
     throw new Error(`Unsupported backup version: ${String(data.version)}. Original data was not changed.`);
   }
@@ -77,12 +84,13 @@ export function backupFileName(date = new Date()) {
 }
 export function exportPacket(state) {
   const s = validateState(state);
-  return JSON.stringify({ type: PACKET_TYPE, version: 1, source: 'calculator',
+  return JSON.stringify({ ...GENERATOR, type: PACKET_TYPE, version: 1, source: 'calculator',
     job: s.job, settings: s.settings, quote: calculate(s.job, s.settings) }, null, 2);
 }
 export function importPacket(raw, currentState) {
   const packet = parse(raw);
-  allowed(packet, ['type', 'version', 'source', 'job', 'settings', 'quote'], 'Job Packet');
+  allowed(packet, ['type', 'version', 'source', 'job', 'settings', 'quote', ...Object.keys(GENERATOR)], 'Job Packet');
+  checkGenerator(packet);
   if (packet.type !== undefined && packet.type !== PACKET_TYPE) throw new Error('Unsupported Job Packet type.');
   if (packet.version !== 1) throw new Error('Unsupported Job Packet version.');
   if (!['scheduler', 'calculator'].includes(packet.source)) throw new Error('Job Packet source must be scheduler or calculator.');
@@ -154,7 +162,7 @@ export function loadWorkspace(storage) {
   }
 }
 export function saveWorkspace(storage, state) {
-  storage.setItem(STORAGE_KEY, exportBackup(state));
+  storage.setItem(STORAGE_KEY, JSON.stringify(backupObject(state), null, 2));
 }
 export function applyImport(storage, raw, kind, currentState) {
   const next = kind === 'packet' ? importPacket(raw, currentState)

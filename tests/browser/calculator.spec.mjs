@@ -280,3 +280,23 @@ test('quote details saved by v0.2 survive the upgrade', async ({ page }) => {
   await expect(page.locator('#profile-businessName')).toHaveValue('Example Print Shop');
   await expect(page.locator('#profile-depositPct')).toHaveValue('50');
 });
+
+test('author credit appears on the page but never on the client quote or copied summary', async ({ page }) => {
+  await page.goto('/');
+  const title = 'Print Shop Calculator · AdditiveCraftsman', credit = /AdditiveCraftsman|Carlos Rosario/;
+  await expect(page).toHaveTitle(title);
+  await expect(page.locator('meta[name=author]')).toHaveAttribute('content', 'Carlos Rosario');
+  await expect(page.locator('footer')).toContainText('USD estimates · Built by Carlos Rosario · AdditiveCraftsman');
+  const link = page.locator('footer a');
+  await expect(link).toHaveAttribute('href', 'https://github.com/AdditiveCraftsman'); await expect(link).toHaveAttribute('target', '_blank');
+  await page.getByRole('button', { name: 'Copy summary', exact: true }).click();
+  await expect(page.locator('#summary-area')).not.toHaveValue(credit);
+  await page.getByRole('button', { name: 'Customer quote', exact: true }).click();
+  await expect(page.locator('#cq-doc')).not.toContainText(credit);
+  await page.evaluate(() => { window.print = () => { dispatchEvent(new Event('beforeprint')); window.printedTitle = document.title; dispatchEvent(new Event('afterprint')); }; });
+  await page.locator('#customer-quote-print').click();
+  expect(await page.evaluate(() => window.printedTitle)).toMatch(/^Quote Q-\d{8}-[0-9A-F]{4}$/);
+  await expect(page).toHaveTitle(title);
+  await page.emulateMedia({ media: 'print' });
+  await expect(page.locator('footer')).toBeHidden(); await expect(page.locator('.masthead')).toBeHidden();
+});

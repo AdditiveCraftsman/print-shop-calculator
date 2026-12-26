@@ -88,3 +88,7 @@ Requested by the user. Section 06 gains a deposit percentage (0 = none); the cus
 - GitHub Actions run 51735073347 passed on commit 01e83eb. Production deploy `6b2f4fd4e03ade804c89ea3f` to the existing Netlify site, same origin.
 - Live checks: security headers served; all four `src/` assets byte-identical to dist. Chromium at 1280 and 390 px: version 2 browser data upgraded with quote details kept and no warning, 50% deposit printed $8.50 + $8.50 on the $17.00 default job, setting survived reload, zero page or console errors.
 - Rollback point: v0.2 deploy `6b1771a08a310550f6298f67`. v0.2 cannot read data saved by v0.3; it would pause autosave and leave that data untouched.
+
+## v0.3.1 author credit — 2026-12-26
+
+Requested by the user for portfolio use: footer credit, page title/description/author metadata, desktop header byline (hidden at 700 px and below), and an optional generator credit on exported files (INTERCHANGE.md). The customer quote and copied summary carry no author credit; while a quote prints, the page title becomes the quote number so the browser's print header and PDF name stay unbranded. src/core.js is unchanged. `npm run check`: 79 native tests and 36 browser cases pass.
