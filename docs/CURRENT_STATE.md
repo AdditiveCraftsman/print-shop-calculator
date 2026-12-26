@@ -82,3 +82,9 @@ docs/QUOTE_VERIFICATION_GUIDE.md (added by the user) was checked against the cal
 ## v0.3 deposit on customer quotes — 2026-12-25
 
 Requested by the user. Section 06 gains a deposit percentage (0 = none); the customer quote prints the deposit and balance in dollars. Prices are unchanged. Backup version 3 carries the setting, and version 2 browser data migrates without losing quote details (tested by loading v0.2 data into the new build). `npm run check`: 76 native tests and 34 browser cases pass.
+
+### v0.3 release — 2026-12-26
+
+- GitHub Actions run 51735073347 passed on commit 01e83eb. Production deploy `6b2f4fd4e03ade804c89ea3f` to the existing Netlify site, same origin.
+- Live checks: security headers served; all four `src/` assets byte-identical to dist. Chromium at 1280 and 390 px: version 2 browser data upgraded with quote details kept and no warning, 50% deposit printed $8.50 + $8.50 on the $17.00 default job, setting survived reload, zero page or console errors.
+- Rollback point: v0.2 deploy `6b1771a08a310550f6298f67`. v0.2 cannot read data saved by v0.3; it would pause autosave and leave that data untouched.
