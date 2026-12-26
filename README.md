@@ -64,3 +64,7 @@ Preview built assets on http://127.0.0.1:4173/ (stop the development server firs
 - [Contributor rules](AGENTS.md).
 
 `src/` and root index.html are authoritative. dist is generated/ignored; never hand-edit it. Recovery assertions in tests/recovered.test.mjs describe prototype defects; new tests/core.test.mjs and tests/data.test.mjs assert corrected behavior. Browser tests live under tests/browser.
+
+## License
+
+The code is available under the [MIT License](LICENSE). The AdditiveCraftsman name and branding are not included in that license.
