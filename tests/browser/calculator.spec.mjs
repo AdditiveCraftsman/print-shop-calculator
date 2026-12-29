@@ -71,7 +71,7 @@ test('clipboard-first backup round trip and rejected imports preserve workspace'
   await page.locator('#job-jobName').fill('Backup fixture');
   await page.getByRole('button', { name: 'Copy backup JSON', exact: true }).click();
   const raw = await page.locator('#json-area').inputValue();
-  expect(JSON.parse(raw).version).toBe(3);
+  expect(JSON.parse(raw).version).toBe(4);
   await page.locator('#job-gramsInput').fill('200');
   await page.locator('#json-area').fill(raw);
   await page.getByRole('button', { name: 'Import backup', exact: true }).click();
@@ -138,7 +138,7 @@ test('backup file downloads, restores, and rejected files leave the workspace un
     page.getByRole('button', { name: 'Download backup file', exact: true }).click()]);
   expect(download.suggestedFilename()).toMatch(/^print-shop-backup-\d{4}-\d{2}-\d{2}\.json$/);
   const raw = (await import('node:fs')).readFileSync(await download.path(), 'utf8');
-  expect(JSON.parse(raw).version).toBe(3);
+  expect(JSON.parse(raw).version).toBe(4);
   expect(JSON.parse(raw).state.profile.businessName).toBe('File Shop');
   await page.locator('#job-gramsInput').fill('250'); await page.locator('#profile-businessName').fill('Changed');
   await page.locator('#backup-file').setInputFiles({ name: 'restore.json', mimeType: 'application/json', buffer: Buffer.from(raw) });
@@ -299,4 +299,79 @@ test('author credit appears on the page but never on the client quote or copied 
   await expect(page).toHaveTitle(title);
   await page.emulateMedia({ media: 'print' });
   await expect(page.locator('footer')).toBeHidden(); await expect(page.locator('.masthead')).toBeHidden();
+});
+
+test('several different parts price, save, reopen, back up and print as one order', async ({ page }) => {
+  await page.goto('/');
+  const price = page.locator('#customer-price'), box = page.getByLabel('Several different parts in this order');
+  await page.locator('#job-jobName').fill('Cherubim statue');
+  await expect(price).toHaveText('$17.00');
+  await box.check(); await expect(price).toHaveText('$17.00');
+  await expect(page.locator('#part-0-name')).toHaveValue('Cherubim statue'); await expect(page.locator('#job-gramsInput')).toBeHidden();
+  for (const [key, value] of Object.entries({ materialCostPerKg: 25, kwhRate: 0.34, machineRatePerHr: 2, packagingCost: 0 })) await page.locator(`#settings-${key}`).fill(String(value));
+  await page.locator('#job-designMinutes').fill('30');
+  const rows = [['Base <b>x</b>', 166.84, '3:01'], ['Body', 334.96, '7:25'], ['Wing set', 170.73, '5:26']];
+  for (const [i, [name, grams, time]] of rows.entries()) {
+    if (i) { await page.getByRole('button', { name: '+ Add another part' }).click(); await expect(page.locator(`#part-${i}-name`)).toBeFocused(); }
+    for (const [key, value] of Object.entries({ name, quantity: 2, gramsInput: grams, printTimeInput: time, postMinutes: 0 })) await page.locator(`#part-${i}-${key}`).fill(String(value));
+  }
+  await expect(price).toHaveText('$160.00'); await expect(page.locator('#unit-price')).toHaveText('6 pieces · 3 different parts');
+  await page.getByRole('button', { name: 'Customer quote', exact: true }).click();
+  const doc = page.locator('#cq-doc');
+  await expect(doc.locator('tbody tr')).toHaveText(['Base <b>x</b>2$16.86$33.72', 'Body2$38.27$76.54', 'Wing set2$24.87$49.74']);
+  await expect(doc.locator('b')).toHaveCount(0); await expect(doc.locator('tfoot')).toContainText('$160.00');
+  await expect(doc).not.toContainText('Direct cost');
+  await page.getByRole('button', { name: 'Close', exact: true }).click();
+  await page.getByRole('button', { name: 'Copy summary', exact: true }).click();
+  await expect(page.locator('#summary-area')).toHaveValue(/Body × 2: \$76\.54/);
+  await page.getByRole('button', { name: 'Save quote', exact: true }).click();
+  await page.reload(); await expect(price).toHaveText('$160.00'); await expect(page.locator('.part')).toHaveCount(3);
+  await page.getByRole('button', { name: 'Maker', exact: true }).click();
+  await expect(price).toHaveText('$160.00'); await expect(page.locator('#part-0-postMinutes')).toBeHidden();
+  await page.getByRole('button', { name: 'Operator', exact: true }).click();
+  await page.getByRole('button', { name: 'New job', exact: true }).click();
+  await expect(page.locator('.part')).toHaveCount(0); await expect(page.locator('#job-gramsInput')).toBeVisible();
+  await expect(page.locator('#quote-history')).toContainText('6 pieces · 3 different parts');
+  await page.getByRole('button', { name: 'Reopen quote', exact: true }).click();
+  await expect(price).toHaveText('$160.00'); await expect(page.locator('#part-2-name')).toHaveValue('Wing set');
+  // Editing the reopened job must not change the saved copy.
+  await page.locator('#part-1-gramsInput').fill('900'); await expect(price).not.toHaveText('$160.00');
+  await expect(page.locator('#quote-history strong')).toHaveText('$160.00');
+  await page.getByRole('button', { name: 'Reopen quote', exact: true }).click(); await expect(price).toHaveText('$160.00');
+  for (const kind of ['backup', 'packet']) {
+    await page.locator(`#export-${kind}`).click(); await expect(page.locator('#json-area')).toHaveValue(kind === 'backup' ? /calculator\.backup/ : /print-shop\.job/);
+    const raw = await page.locator('#json-area').inputValue();
+    await page.getByRole('button', { name: 'New job', exact: true }).click(); await expect(page.locator('.part')).toHaveCount(0);
+    await page.locator('#json-area').fill(raw); await page.locator(`#import-${kind}`).click();
+    await expect(price).toHaveText('$160.00'); await expect(page.locator('.part')).toHaveCount(3);
+  }
+});
+test('part list editing: own rates, duplicate, remove, clear errors and switching back', async ({ page }) => {
+  await page.goto('/'); const price = page.locator('#customer-price'), error = page.locator('#validation-error');
+  await page.locator('#multipart-enabled').check();
+  await page.getByRole('button', { name: 'Duplicate part 1' }).click(); await expect(page.locator('#part-1-name')).toHaveValue('Part 1 copy');
+  const doubled = await price.textContent(); expect(doubled).not.toBe('$17.00');
+  await page.locator('#part-1-printTimeInput').fill('1:75'); await expect(error).toContainText('Part 2 (Part 1 copy)');
+  await expect(page.locator('#save-quote')).toBeDisabled(); await expect(price).toHaveText('—');
+  await page.locator('#part-1-printTimeInput').fill('2'); await expect(price).toHaveText(doubled);
+  await page.locator('#part-1-name').fill(' '); await expect(error).toContainText('Part 2: enter a name'); await page.locator('#part-1-name').fill('Clear PETG');
+  await page.locator('.part').nth(1).getByText('Different material or printer rates').click();
+  await page.locator('#part-1-rate-materialCostPerKg').fill('200'); await expect(price).not.toHaveText(doubled);
+  await expect(page.locator('#allocation')).toContainText('Clear PETG × 1 · own rates');
+  await page.reload(); await expect(page.locator('#part-1-rate-materialCostPerKg')).toHaveValue('200');
+  await page.locator('#part-1-rate-materialCostPerKg').fill(''); await expect(price).toHaveText(doubled);
+  await page.getByRole('button', { name: 'Remove part 2' }).click(); await expect(price).toHaveText('$17.00');
+  await expect(page.getByRole('button', { name: 'Remove part 1' })).toBeDisabled();
+  await page.locator('#multipart-enabled').uncheck(); await expect(page.locator('#parts')).toBeHidden(); await expect(price).toHaveText('$17.00');
+});
+test('v0.3.1 browser data and saved quotes survive the parts-list upgrade', async ({ page }) => {
+  const v3 = JSON.parse((await import('node:fs')).readFileSync(new URL('../../examples/backup-v3.json', import.meta.url), 'utf8'));
+  v3.state.quotes = [{ id: 'old', createdAt: '2026-12-26T06:00:00.000Z', job: { ...v3.state.job, jobName: 'Old saved quote' }, settings: v3.state.settings }];
+  await page.goto('/'); await page.evaluate(raw => localStorage.setItem('print-shop-calculator:v1', raw), JSON.stringify(v3)); await page.reload();
+  await expect(page.locator('#storage-notice')).toBeHidden(); await expect(page.locator('#profile-depositPct')).toHaveValue('50');
+  await page.getByRole('button', { name: 'Operator', exact: true }).click();
+  await page.locator('#job-gramsInput').fill('999');
+  await page.getByRole('button', { name: 'Reopen quote', exact: true }).click();
+  await expect(page.locator('#customer-price')).toHaveText('$17.00'); await expect(page.locator('#job-jobName')).toHaveValue('Old saved quote');
+  await expect(page.locator('#multipart-enabled')).not.toBeChecked();
 });

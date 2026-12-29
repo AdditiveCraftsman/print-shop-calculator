@@ -94,3 +94,9 @@ Requested by the user. Section 06 gains a deposit percentage (0 = none); the cus
 Requested by the user for portfolio use: footer credit, page title/description/author metadata, desktop header byline (hidden at 700 px and below), and an optional generator credit on exported files (INTERCHANGE.md). The customer quote and copied summary carry no author credit; while a quote prints, the page title becomes the quote number so the browser's print header and PDF name stay unbranded. src/core.js is unchanged. `npm run check`: 79 native tests and 36 browser cases pass.
 
 Release: production deploy `6b2f58d36cc70b6648126634`, GitHub Actions run 51906657207 passed. Live checks: saved quote reopened at its original price; v1, v2, v3 and credited backups and old, Scheduler and credited Job Packets all imported. Rollback point: v0.3.0 deploy `6b2f4fd4e03ade804c89ea3f`.
+
+## v0.4.0 multi-part orders — 2026-12-29 (merged, not deployed)
+
+Completes pull request 1. Its pricing foundation was reviewed and kept; the order-level markup/minimum/rounding/fee code is now one function shared with single jobs instead of a copy, errors name the part, and the limit is 50 parts. Added: parts list interface, saved-quote snapshots, backup version 4 with migration, Job Packet version 2, customer-quote lines and docs.
+
+Validation: `npm run check` passes with 90 native tests and 42 browser cases. 200,000 random single jobs gave identical results in the previous and new src/core.js. The acceptance order was confirmed with independent exact arithmetic ($160 at 31:44; $161 at a rounded 32 hours). Production is still v0.3.1; the pull request did not authorize deployment.
