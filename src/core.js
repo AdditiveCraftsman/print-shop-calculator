@@ -165,3 +165,54 @@ export function fulfillmentPreset(settings, name) {
     deliveryMinutes: name === 'delivery' ? 30 : 0, tollsEtcCost: 0,
     applyMarkupToFulfillment: name === 'shipping' };
 }
+
+
+// Multi-component order foundation. Existing single-job and interchange contracts stay unchanged.
+// Component quantities count physical parts; wholeBatch inputs already describe their total.
+export function calculateMultipart(components, orderInput, settingsInput) {
+  const order = validateJob(orderInput), settings = validateSettings(settingsInput);
+  if (!Array.isArray(components) || components.length < 1 || components.length > 100)
+    throw new Error('Provide 1–100 components.');
+  const rows = components.map((component, index) => {
+    allowed(component, ['name','quantity','gramsInput','printTimeInput','batchInputMode','wastePct','postMinutes','rates'], 'Component');
+    const name = text(component.name, 'Component name', 200);
+    if (!name.trim()) throw new Error('Component name is required.');
+    const rates = component.rates ?? {};
+    allowed(rates, ['materialCostPerKg','printerWatts','kwhRate','machineRatePerHr','laborRate'], 'Component rates');
+    const local = validateSettings({...settings, ...rates, overheadFixed:0, packagingCost:0,
+      shippingLabelCost:0, deliveryMiles:0, deliveryMinutes:0, tollsEtcCost:0,
+      markupPct:0, minPrice:0, roundTo:0, paymentFeeEnabled:false});
+    const job = {...DEFAULT_JOB, jobName:name, batchEnabled:true, quantity:component.quantity,
+      gramsInput:component.gramsInput, printTimeInput:component.printTimeInput,
+      batchInputMode:component.batchInputMode, wastePct:component.wastePct,
+      postMinutes:component.postMinutes, complexity:order.complexity, designMinutes:0};
+    const q = calculate(job, local);
+    return {index, name, quantity:q.quantity, totalGrams:q.totalGrams, totalHours:q.totalHours,
+      material:q.material, electricity:q.electricity, machine:q.machine, post:q.post, directCost:q.production};
+  });
+  const sum = key => rows.reduce((n,row)=>n+row[key],0);
+  const directCost = sum('directCost'), quantity = sum('quantity');
+  const shared = calculate({...order, gramsInput:0, printTimeInput:'0', postMinutes:0,
+    batchEnabled:false, quantity:1}, {...settings, markupPct:0, minPrice:0, roundTo:0, paymentFeeEnabled:false});
+  const production = directCost + shared.production, fulfillment = shared.fulfillment;
+  const totalCost = production + fulfillment;
+  const preMinimum = (production + (settings.applyMarkupToFulfillment ? fulfillment : 0)) *
+    (1 + settings.markupPct/100) + (settings.applyMarkupToFulfillment ? 0 : fulfillment);
+  const netTarget = roundPrice(Math.max(preMinimum, settings.minPrice), settings.roundTo);
+  const customerPays = roundPrice(settings.paymentFeeEnabled ?
+    (netTarget + settings.paymentFixedFee)/(1-settings.paymentPctFee/100) : netTarget, settings.roundTo);
+  const fee = settings.paymentFeeEnabled ? customerPays*settings.paymentPctFee/100+settings.paymentFixedFee : 0;
+  const netReceived = customerPays-fee;
+  const result = {quantity, totalGrams:sum('totalGrams'), totalHours:sum('totalHours'), directCost,
+    sharedCost:shared.totalCost, production, fulfillment, totalCost, preMinimum, netTarget, customerPays, fee, netReceived};
+  for (const [key,value] of Object.entries(result)) number(value, key, 0, 1e12);
+  // Largest remainder cent allocation; quantity fallback when all direct costs are zero.
+  const weights = rows.map(row => directCost > 0 ? row.directCost/directCost : row.quantity/quantity);
+  const cents = Math.round(customerPays*100);
+  const raw = weights.map(weight=>weight*cents), allocated = raw.map(Math.floor);
+  const rank = raw.map((value,i)=>({i,remainder:value-allocated[i]})).sort((a,b)=>b.remainder-a.remainder || a.i-b.i);
+  const remaining = cents-allocated.reduce((a,b)=>a+b,0);
+  for(let i=0;i<remaining;i++) allocated[rank[i].i]++;
+  return {...result, components:rows.map((row,i)=>({...row,
+    allocatedSharedCost:shared.totalCost*weights[i], allocatedSellingPrice:allocated[i]/100}))};
+}
