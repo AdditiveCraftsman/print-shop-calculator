@@ -95,8 +95,10 @@ Requested by the user for portfolio use: footer credit, page title/description/a
 
 Release: production deploy `6b2f58d36cc70b6648126634`, GitHub Actions run 51906657207 passed. Live checks: saved quote reopened at its original price; v1, v2, v3 and credited backups and old, Scheduler and credited Job Packets all imported. Rollback point: v0.3.0 deploy `6b2f4fd4e03ade804c89ea3f`.
 
-## v0.4.0 multi-part orders — 2026-12-29 (merged, not deployed)
+## v0.4.0 multi-part orders — 2026-12-29
 
 Completes pull request 1. Its pricing foundation was reviewed and kept; the order-level markup/minimum/rounding/fee code is now one function shared with single jobs instead of a copy, errors name the part, and the limit is 50 parts. Added: parts list interface, saved-quote snapshots, backup version 4 with migration, Job Packet version 2, customer-quote lines and docs.
 
-Validation: `npm run check` passes with 90 native tests and 42 browser cases. 200,000 random single jobs gave identical results in the previous and new src/core.js. The acceptance order was confirmed with independent exact arithmetic ($160 at 31:44; $161 at a rounded 32 hours). Production is still v0.3.1; the pull request did not authorize deployment.
+Validation: `npm run check` passes with 90 native tests and 42 browser cases. 200,000 random single jobs gave identical results in the previous and new src/core.js. The acceptance order was confirmed with independent exact arithmetic ($160 at 31:44; $161 at a rounded 32 hours).
+
+Release: deployed at the user's request after the merge, Netlify deploy `6b34387ec4d9410a7f2b7bd1` from commit e3a7642 (GitHub Actions passed). Live checks at 1280 and 390 px: assets match dist, security headers served, version 3 browser data and its saved quote upgraded at the same price, acceptance order $160 saved, reloaded and reopened with exact part amounts, zero console errors. Rollback point: v0.3.1 deploy `6b2f58d36cc70b6648126634`; it cannot read data saved by v0.4.0, so a rollback also needs a version 3 backup.
