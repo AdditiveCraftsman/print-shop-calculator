@@ -12,7 +12,7 @@ function state() {
   const s = defaultState(); s.job.batchEnabled = true; s.job.quantity = 3;
   s.job.batchInputMode = 'wholeBatch'; s.job.acquisitionCost = 12.34; s.job.acquisitionNotes = 'License notes';
   s.job.jobName = '<img src=x onerror=alert(1)>'; s.mode = 'operator';
-  s.quotes = [{ id: 'test-id', createdAt: '2026-10-23T12:00:00Z', job: { ...s.job }, settings: { ...s.settings } }];
+  s.quotes = [{ id: 'test-id', createdAt: '2026-10-23T12:00:00Z', job: { ...s.job }, settings: { ...s.settings }, components: [] }];
   return s;
 }
 const legacy = () => ({ uiMode: 'normal', gramsUsed: '100', printTime: '2', batchEnabled: '1',
@@ -125,8 +125,15 @@ test('largest supported text/history payload remains within the import size limi
   const s = state(); s.job.jobNotes = '\u0001'.repeat(2000); s.job.acquisitionNotes = '\u0001'.repeat(2000);
   s.job.printerId = '\u0001'.repeat(200); s.job.materialId = '\u0001'.repeat(200);
   s.quotes = Array.from({ length: 100 }, (_, i) => ({ id: `quote-${i}`, createdAt: '2026-10-23T12:00:00Z',
-    job: { ...s.job }, settings: { ...s.settings } }));
+    job: { ...s.job }, settings: { ...s.settings }, components: [] }));
   const raw = exportBackup(s); assert.ok(raw.length < 5e6); assert.equal(importBackup(raw).quotes.length, 100);
+});
+test('100 saved orders of 20 parts each, all with own rates, stay within the import size limit', () => {
+  const s = state(), parts = Array.from({ length: 20 }, (_, i) => ({ name: `Panel ${i} · left upper section`, quantity: 12, gramsInput: 1234.56,
+    printTimeInput: '12h45m', batchInputMode: 'wholeBatch', wastePct: 12.5, postMinutes: 15,
+    rates: { materialCostPerKg: 25.99, printerWatts: 350, kwhRate: 0.3412, machineRatePerHr: 2.25, laborRate: 30 } }));
+  s.quotes = Array.from({ length: 100 }, (_, i) => ({ ...s.quotes[0], id: `q-${i}`, components: parts }));
+  const raw = exportBackup(s); assert.ok(raw.length < 5e6); assert.deepEqual(importBackup(raw), s);
 });
 test('oversized histories, notes and unrecognized legacy fields reject', () => {
   const s = state(); s.quotes = Array.from({ length: 101 }, (_, i) => ({ ...s.quotes[0], id: `q-${i}` }));
@@ -141,11 +148,11 @@ import { DEFAULT_PROFILE, splitDeposit } from '../src/core.js';
 import { backupFileName, BACKUP_VERSION } from '../src/data.js';
 const fixture = name => readFileSync(new URL(`../examples/${name}`, import.meta.url), 'utf8');
 
-test('backups export as version 3 and round trip the quote profile', () => {
+test('backups export as version 4 and round trip the quote profile', () => {
   const s = state(); s.profile = { businessName: 'Shop <b>', contactLine: '787-555-0100', quoteValidDays: 30, depositPct: 50,
     quoteTerms: 'Line one\nLine two', showJobNotes: true };
   const raw = exportBackup(s);
-  assert.equal(JSON.parse(raw).version, 3); assert.equal(BACKUP_VERSION, 3);
+  assert.equal(JSON.parse(raw).version, 4); assert.equal(BACKUP_VERSION, 4);
   assert.deepEqual(importBackup(raw), s);
 });
 test('committed version 1 backup migrates with the default quote profile and unchanged pricing', () => {
@@ -156,17 +163,17 @@ test('committed version 1 backup migrates with the default quote profile and unc
 });
 test('committed version 2 fixture keeps every quote detail and gains a deposit that is off', () => {
   const old = JSON.parse(fixture('backup-v2.json')).state;
-  assert.deepEqual(importBackup(fixture('backup-v2.json')), { ...old, profile: { ...old.profile, depositPct: 0 } });
+  assert.deepEqual(importBackup(fixture('backup-v2.json')), { ...old, profile: { ...old.profile, depositPct: 0 }, components: [] });
 });
-test('a browser holding version 2 data loads without pausing autosave and saves as version 3', () => {
+test('a browser holding version 2 data loads without pausing autosave and saves in the current version', () => {
   let stored = fixture('backup-v2.json');
   const storage = { getItem: () => stored, setItem: (_, value) => { stored = value; } };
   const loaded = loadWorkspace(storage);
   assert.equal(loaded.blocked, false); assert.equal(loaded.state.profile.businessName, 'Example Print Shop');
   saveWorkspace(storage, loaded.state);
-  assert.equal(JSON.parse(stored).version, 3); assert.deepEqual(loadWorkspace(storage).state, loaded.state);
+  assert.equal(JSON.parse(stored).version, BACKUP_VERSION); assert.deepEqual(loadWorkspace(storage).state, loaded.state);
 });
-test('version 2 backups carrying a deposit, and version 3 backups missing one, reject', () => {
+test('version 2 backups carrying a deposit, and current backups missing a deposit, reject', () => {
   const v2 = JSON.parse(fixture('backup-v2.json')); v2.state.profile.depositPct = 50;
   assert.throws(() => importBackup(JSON.stringify(v2)), /unsupported field depositPct/);
   const v3 = JSON.parse(exportBackup(state())); delete v3.state.profile.depositPct;
@@ -182,7 +189,7 @@ test('deposit and balance always add up to the exact order total', () => {
     assert.equal(Math.round(deposit * 100) + Math.round(balance * 100), cents); assert.ok(deposit >= 0 && balance >= 0);
   }
 });
-test('committed version 3 fixture imports and re-exports identically', () => {
+test('committed version 3 fixture imports with no parts list and re-exports identically', () => {
   const restored = importBackup(fixture('backup-v3.json'));
   assert.equal(restored.profile.depositPct, 50);
   assert.equal(restored.profile.businessName, 'Example Print Shop');
@@ -226,7 +233,7 @@ test('exports carry the generator credit and app version, and import back unchan
   assert.ok(html.includes(`class="version">v${pkg.version}<`));
 });
 test('files without the credit still import, and a malformed credit rejects', () => {
-  for (const name of ['backup-v1.json', 'backup-v2.json', 'backup-v3.json']) {
+  for (const name of ['backup-v1.json', 'backup-v2.json', 'backup-v3.json', 'backup-v4.json']) {
     assert.equal(Object.hasOwn(JSON.parse(fixture(name)), 'generator'), false); importBackup(fixture(name));
   }
   for (const name of ['calculator-packet-v1.json', 'scheduler-packet-v1.json']) importPacket(fixture(name), state());

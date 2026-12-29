@@ -19,7 +19,7 @@ export const DEFAULT_PROFILE = Object.freeze({
 });
 export function defaultState() {
   return { mode: 'seller', settings: { ...DEFAULT_SETTINGS }, job: { ...DEFAULT_JOB }, profile: { ...DEFAULT_PROFILE },
-    quotes: [], legacyQuotes: [] };
+    components: [], quotes: [], legacyQuotes: [] };
 }
 export function object(value, name) {
   if (!value || typeof value !== 'object' || Array.isArray(value)) throw new Error(`${name} must be an object.`);
@@ -116,6 +116,17 @@ export function roundPrice(value, increment = 0) {
   const step = Math.max(1, Math.round(increment * 100));
   return Math.ceil((value * 100 - 1e-7) / step) * step / 100;
 }
+// Order-level policy shared by single and multi-part orders: markup, minimum, rounding, then payment fees.
+function priceOrder(production, fulfillment, s) {
+  const totalCost = production + fulfillment;
+  const preMinimum = (production + (s.applyMarkupToFulfillment ? fulfillment : 0)) * (1 + s.markupPct / 100)
+    + (s.applyMarkupToFulfillment ? 0 : fulfillment);
+  const netTarget = roundPrice(Math.max(preMinimum, s.minPrice), s.roundTo);
+  const gross = s.paymentFeeEnabled ? (netTarget + s.paymentFixedFee) / (1 - s.paymentPctFee / 100) : netTarget;
+  const customerPays = roundPrice(gross, s.roundTo);
+  const fee = s.paymentFeeEnabled ? customerPays * s.paymentPctFee / 100 + s.paymentFixedFee : 0;
+  return { totalCost, preMinimum, netTarget, customerPays, fee, netReceived: customerPays - fee };
+}
 export function calculate(jobInput, settingsInput) {
   const job = validateJob(jobInput);
   const s = validateSettings(settingsInput);
@@ -136,14 +147,7 @@ export function calculate(jobInput, settingsInput) {
   const production = variable + design + post + s.overheadFixed + acquisition;
   const delivery = s.deliveryMiles * s.deliveryRatePerMile + s.deliveryMinutes / 60 * s.deliveryRatePerHr + s.tollsEtcCost;
   const fulfillment = s.packagingCost + s.shippingLabelCost + delivery;
-  const totalCost = production + fulfillment;
-  const preMinimum = (production + (s.applyMarkupToFulfillment ? fulfillment : 0)) * (1 + s.markupPct / 100)
-    + (s.applyMarkupToFulfillment ? 0 : fulfillment);
-  const netTarget = roundPrice(Math.max(preMinimum, s.minPrice), s.roundTo);
-  const gross = s.paymentFeeEnabled ? (netTarget + s.paymentFixedFee) / (1 - s.paymentPctFee / 100) : netTarget;
-  const customerPays = roundPrice(gross, s.roundTo);
-  const fee = s.paymentFeeEnabled ? customerPays * s.paymentPctFee / 100 + s.paymentFixedFee : 0;
-  const netReceived = customerPays - fee;
+  const { totalCost, preMinimum, netTarget, customerPays, fee, netReceived } = priceOrder(production, fulfillment, s);
   const variablePerPart = variable / quantity;
   // Whole-plate production is allocated evenly, not described as marginal cost.
   const acquisitionOnFirst = job.acquisitionMode === 'order' ? acquisition : 0;
@@ -164,4 +168,70 @@ export function fulfillmentPreset(settings, name) {
     shippingLabelCost: name === 'shipping' ? 6 : 0, deliveryMiles: name === 'delivery' ? 10 : 0,
     deliveryMinutes: name === 'delivery' ? 30 : 0, tollsEtcCost: 0,
     applyMarkupToFulfillment: name === 'shipping' };
+}
+// Multi-part orders: different parts, each with its own inputs, priced as one order.
+// An empty list means a normal single-design job, so single-part pricing never depends on this code.
+export const MAX_COMPONENTS = 50;
+export const COMPONENT_RATES = Object.freeze(['materialCostPerKg', 'printerWatts', 'kwhRate', 'machineRatePerHr', 'laborRate']);
+const COMPONENT_FIELDS = ['name', 'quantity', 'gramsInput', 'printTimeInput', 'batchInputMode', 'wastePct', 'postMinutes'];
+const COMPONENT_LABELS = { quantity: 'Quantity', gramsInput: 'Filament', printTimeInput: 'Print time', batchInputMode: 'Grams and time mode',
+  wastePct: 'Waste allowance', postMinutes: 'Post-processing', materialCostPerKg: 'Material price', printerWatts: 'Printer power',
+  kwhRate: 'Electricity rate', machineRatePerHr: 'Machine rate', laborRate: 'Labor rate' };
+function validateComponent(input, index) {
+  const where = `Part ${index + 1}`;
+  allowed(input, [...COMPONENT_FIELDS, 'rates'], where);
+  for (const key of COMPONENT_FIELDS) if (!Object.hasOwn(input, key)) throw new Error(`${where}: ${key} is required.`);
+  text(input.name, `${where}: Name`, 120);
+  if (!input.name.trim()) throw new Error(`${where}: enter a name.`);
+  const label = `${where} (${input.name.trim()})`, rates = input.rates === undefined ? {} : input.rates;
+  number(input.quantity, `${label}: Quantity`, 1, 100000);
+  if (!Number.isInteger(input.quantity)) throw new Error(`${label}: Quantity must be a whole number.`);
+  for (const key of ['gramsInput', 'wastePct', 'postMinutes']) number(input[key], `${label}: ${COMPONENT_LABELS[key]}`);
+  choice(input.batchInputMode, ['perPart', 'wholeBatch'], `${label}: ${COMPONENT_LABELS.batchInputMode}`);
+  text(input.printTimeInput, `${label}: Print time`, 80);
+  try { parseHours(input.printTimeInput); } catch (error) { throw new Error(`${label}: ${error.message}`); }
+  allowed(rates, COMPONENT_RATES, `${label} rates`);
+  for (const [key, value] of Object.entries(rates)) number(value, `${label}: ${COMPONENT_LABELS[key]}`);
+  return { ...Object.fromEntries(COMPONENT_FIELDS.map(key => [key, input[key]])), rates: { ...rates } };
+}
+export function validateComponents(input) {
+  if (!Array.isArray(input) || input.length > MAX_COMPONENTS) throw new Error(`Parts must be a list of at most ${MAX_COMPONENTS}.`);
+  return input.map(validateComponent);
+}
+export function calculateMultipart(componentsInput, orderInput, settingsInput) {
+  const order = validateJob(orderInput), settings = validateSettings(settingsInput);
+  const components = validateComponents(componentsInput);
+  if (!components.length) throw new Error('Add at least one part.');
+  // Each part's own production cost: no order-level charges, markup, minimum, rounding or fees.
+  const rows = components.map(({ name, rates, ...inputs }) => {
+    const q = calculate({ ...DEFAULT_JOB, ...inputs, batchEnabled: true, complexity: order.complexity, designMinutes: 0 },
+      { ...settings, ...rates, overheadFixed: 0, packagingCost: 0, shippingLabelCost: 0, deliveryMiles: 0,
+        deliveryMinutes: 0, tollsEtcCost: 0, markupPct: 0, minPrice: 0, roundTo: 0, paymentFeeEnabled: false });
+    return { name, quantity: q.quantity, totalGrams: q.totalGrams, totalHours: q.totalHours, material: q.material,
+      electricity: q.electricity, machine: q.machine, post: q.post, directCost: q.production };
+  });
+  const sum = key => rows.reduce((total, row) => total + row[key], 0);
+  const directCost = sum('directCost'), quantity = sum('quantity');
+  // Design, overhead, acquisition and fulfillment are charged once for the order.
+  const shared = calculate({ ...order, gramsInput: 0, printTimeInput: '0', postMinutes: 0, batchEnabled: false }, settings);
+  const production = directCost + shared.production;
+  const priced = priceOrder(production, shared.fulfillment, settings);
+  const result = { quantity, totalHours: sum('totalHours'), totalGrams: sum('totalGrams'), material: sum('material'),
+    electricity: sum('electricity'), machine: sum('machine'), design: shared.design, post: sum('post'),
+    overhead: shared.overhead, acquisition: shared.acquisition, directCost, sharedCost: shared.totalCost,
+    production, delivery: shared.delivery, fulfillment: shared.fulfillment, ...priced };
+  for (const [key, value] of Object.entries(result)) number(value, `Calculated ${key}`, 0, 1e12);
+  // Split the final price by direct cost (by quantity if nothing has a direct cost); largest remainders get the leftover cents.
+  const weights = rows.map(row => directCost > 0 ? row.directCost / directCost : row.quantity / quantity);
+  const cents = Math.round(priced.customerPays * 100);
+  const raw = weights.map(weight => weight * cents), allocated = raw.map(Math.floor);
+  const rank = raw.map((value, i) => ({ i, remainder: value - allocated[i] })).sort((a, b) => b.remainder - a.remainder || a.i - b.i);
+  const remaining = cents - allocated.reduce((a, b) => a + b, 0);
+  for (let i = 0; i < remaining; i++) allocated[rank[i % rank.length].i]++;
+  return { ...result, components: rows.map((row, i) => ({ ...row, allocatedSharedCost: shared.totalCost * weights[i],
+    allocatedSellingPrice: allocated[i] / 100 })) };
+}
+// The one entry point for app and data code, so a multi-part order can never be priced as a single part by accident.
+export function calculateOrder({ job, settings, components }) {
+  return components.length ? calculateMultipart(components, job, settings) : calculate(job, settings);
 }

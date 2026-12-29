@@ -1,4 +1,4 @@
-# Feature status — v0.3
+# Feature status — v0.4
 
 Audit date: 2026-10-23. Current source lives in src/; the archive is historical evidence. Passing original characterization tests does not approve prototype defects.
 
@@ -22,8 +22,9 @@ Audit date: 2026-10-23. Current source lives in src/; the archive is historical 
 | Clipboard JSON backup/import | Implemented, verified | Deep validation, atomic failure, full round trip, text fallback |
 | Backup file download/upload | Implemented, verified | v0.2. Same validation/atomic import as text; native fixture and browser download/restore/rejection tests |
 | Deposit and balance on customer quote | Implemented, verified | v0.3. Percentage of final total; exact-sum native test and browser test; price unchanged |
-| Backup schema version 3 + v1/v2 migration | Implemented, verified | Quote profile added; deposit percentage added in version 3; committed v1, v2 and v3 fixtures tested |
-| Job Packet import/export | Implemented contract, verified | v1 fixtures and round trips |
+| Multi-part orders | Implemented, verified | v0.4. Parts list with own rates; order-level pricing; exact-cent split; saved quotes, customer quote lines; native and browser tests |
+| Backup schema version 4 + v1/v2/v3 migration | Implemented, verified | Quote profile added; deposit percentage added in version 3; parts lists added in version 4; committed v1–v4 fixtures tested |
+| Job Packet import/export | Implemented contract, verified | v1 (single) and v2 (multi-part) fixtures and round trips |
 | Separate live Scheduler compatibility | Unverified | Needs agreed real Scheduler export and two-way test |
 | Static build and Netlify configuration | Implemented, locally verified | clean dist; tests then build; no backend/functions |
 | Automated desktop/mobile browser suite | Implemented | 10 cases at two viewport profiles; Chromium/Edge engine |
@@ -32,7 +33,7 @@ Audit date: 2026-10-23. Current source lives in src/; the archive is historical 
 | Independent customer acceptance | Pending | Required realistic fixtures and usability review in DEFINITION_OF_DONE.md |
 | Mobile Safari / Firefox | Not tested | Chromium mobile emulation is not real-device/cross-browser certification |
 | Full offline/PWA install | Not implemented | Local-first means browser-local work, not offline cache installation |
-| Customer-ready quote (print / save as PDF) | Implemented, verified | v0.2. Business name/contact/terms/validity; final price only, no internal costs; safe text; print-media browser test. No logo, tax or multi-line items |
+| Customer-ready quote (print / save as PDF) | Implemented, verified | v0.2. Business name/contact/terms/validity; final price only, no internal costs; safe text; print-media browser test. No logo or tax. One line per part since v0.4 |
 | Explicit per-unit pricing policy | Deferred | Order total is authoritative; no hidden switch |
 | Calibration/catalogs/spools/amortization | Deferred | Outside v1 baseline finish line |
 | AI/model estimates/slicing/cloud accounts | Deferred | Separate scopes and evidence required |

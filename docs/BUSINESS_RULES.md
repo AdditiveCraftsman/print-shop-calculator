@@ -53,6 +53,16 @@ The rounded order total is authoritative. Per-unit customer price is an average;
 
 The optional customer-quote deposit splits the final customer total and never changes it. Deposit is the percentage of the total rounded to the nearest cent; balance is the remainder, so both always sum to the total. The payment fee estimate still assumes one transaction: taking deposit and balance as two card payments incurs the processor's fixed fee twice.
 
+## Multi-part orders
+
+An order can list 1–50 different parts. Each part has a name (≤120 characters), whole-number quantity, grams, print time, per-piece or all-pieces input mode, waste and post-processing minutes per piece. A part may override material price, printer power, electricity, machine and labor rates; a blank override uses the order's rate. Complexity is set for the order.
+
+- Direct cost of a part = its material + electricity + machine + post-processing for all its pieces, using the same formulas as a single job.
+- Design, overhead, acquisition and fulfillment are charged once for the order. Markup, minimum, rounding and payment fees apply once to the order total, never per part.
+- Each part's selling price is its share of the final customer total in proportion to direct cost (by quantity if every direct cost is zero). Leftover cents go to the largest remainders, so part prices always add up to the exact total. This is an allocation for display, not a price for buying one part alone.
+
+Acceptance order: 2 bases (166.84 g, 3:01 each), 2 bodies (334.96 g, 7:25) and 2 wing sets (170.73 g, 5:26), 8% waste, $25/kg, 200 W at $0.34, machine $2/h, labor $25/h, 30 min design, 35% markup, round to $1, 2.9% + $0.30, no fulfillment: cost 114.44, net target 155, customer pays **$160** at the actual 31:44. Rounding the time up to 32 hours gives $161.
+
 ## Batch allocation and presentation
 
 Every material/electricity/machine breakdown row shows the **order total**, fixing the prototype's per-input rows. Design, post, overhead, acquisition, production and fulfillment remain separate.

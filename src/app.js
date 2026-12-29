@@ -1,4 +1,4 @@
-import { DEFAULT_JOB, calculate, parseHours, fulfillmentPreset, validateProfile, splitDeposit } from './core.js';
+import { DEFAULT_JOB, MAX_COMPONENTS, calculateOrder, parseHours, fulfillmentPreset, validateProfile, splitDeposit } from './core.js';
 import { loadWorkspace, saveWorkspace, applyImport, exportBackup, exportPacket, backupFileName, MAX_JSON_CHARS } from './data.js';
 
 const $ = id => document.getElementById(id);
@@ -35,7 +35,7 @@ function field(group, scope, key, label, type = 'number', options) {
   if (type === 'checkbox') { wrap.classList.add('checkbox'); wrap.append(input, labelEl); }
   else wrap.append(labelEl, input);
   $(group).append(wrap);
-  controls.push({ input, scope, key, type });
+  controls.push({ input, wrap, scope, key, type });
   input.addEventListener(type === 'select' || type === 'checkbox' ? 'change' : 'input', () => {
     if (key === 'scenarioPreset') {
       const draft = readForm();
@@ -86,10 +86,79 @@ function fillForm(next) {
       input.value = next[scope][key];
     }
   }
+  renderParts(next.components);
+}
+// Different parts in one order. While the list is in use these single-design inputs are hidden and keep their last valid values.
+const SINGLE_ONLY = new Set(['gramsInput', 'wastePct', 'printTimeInput', 'batchEnabled', 'quantity', 'batchInputMode', 'postMinutes']);
+const PART_FIELDS = [['name', 'Part name', 'text'], ['quantity', 'Quantity · pieces'], ['gramsInput', 'Filament used · g'],
+  ['printTimeInput', 'Print time · hours, H:MM or 2h30m', 'text'],
+  ['batchInputMode', 'Grams & time describe', 'select', [['perPart', 'One piece — multiply by quantity'], ['wholeBatch', 'All pieces — already totals']]],
+  ['wastePct', 'Waste allowance · %'], ['postMinutes', 'Post-processing · minutes per piece']];
+const PART_RATES = [['materialCostPerKg', 'Material price · $/kg'], ['printerWatts', 'Printer power · W'], ['kwhRate', 'Electricity · $/kWh'],
+  ['machineRatePerHr', 'Machine · $/hour'], ['laborRate', 'Labor · $/hour']];
+let partRows = [];
+function partInput(id, label, type = 'number', options) {
+  const wrap = element('div', undefined, 'field'), labelEl = element('label', label), input = element(type === 'select' ? 'select' : 'input');
+  input.id = id; labelEl.htmlFor = id;
+  if (type === 'select') for (const [value, title] of options) { const option = element('option', title); option.value = value; input.append(option); }
+  else { input.type = type; if (type === 'number') { input.min = '0'; input.step = 'any'; } }
+  input.addEventListener(type === 'select' ? 'change' : 'input', updateFromForm);
+  wrap.append(labelEl, input); return { wrap, input };
+}
+function renderParts(components) {
+  const multi = components.length > 0;
+  $('multipart-enabled').checked = multi; $('parts').hidden = !multi;
+  for (const { wrap, key } of controls) if (SINGLE_ONLY.has(key)) wrap.hidden = multi;
+  $('add-part').disabled = components.length >= MAX_COMPONENTS;
+  partRows = components.map((component, index) => {
+    const row = { fields: {}, rates: {} }, box = element('fieldset', undefined, 'part'), grid = element('div', undefined, 'fields');
+    box.append(element('legend', `Part ${index + 1}`));
+    for (const [key, label, type, options] of PART_FIELDS) {
+      const { wrap, input } = partInput(`part-${index}-${key}`, label, type, options);
+      if (key === 'quantity') { input.min = '1'; input.step = '1'; }
+      if (key === 'postMinutes') wrap.classList.add('advanced');
+      if (key === 'batchInputMode') wrap.classList.add('part-mode');
+      input.value = Number.isNaN(component[key]) ? '' : component[key];
+      row.fields[key] = input; grid.append(wrap);
+    }
+    const details = element('details', undefined, 'advanced'), rates = element('div', undefined, 'fields');
+    details.append(element('summary', 'Different material or printer rates'), element('p', 'Leave blank to use the order’s rate.', 'field-help'), rates);
+    details.open = Object.keys(component.rates).length > 0;
+    for (const [key, label] of PART_RATES) {
+      const { wrap, input } = partInput(`part-${index}-rate-${key}`, label);
+      if (Object.hasOwn(component.rates, key) && !Number.isNaN(component.rates[key])) input.value = component.rates[key];
+      row.rates[key] = input; rates.append(wrap);
+    }
+    const actions = element('div', undefined, 'part-actions');
+    const act = (label, change, focusIndex) => {
+      const button = element('button', label, 'quiet'); button.type = 'button';
+      button.setAttribute('aria-label', `${label} part ${index + 1}`);
+      button.addEventListener('click', () => changeParts(change, focusIndex)); actions.append(button); return button;
+    };
+    act('Duplicate', list => list.splice(index + 1, 0, { ...list[index], name: `${list[index].name} copy`.slice(0, 120), rates: { ...list[index].rates } }), index + 1)
+      .disabled = components.length >= MAX_COMPONENTS;
+    act('Remove', list => list.splice(index, 1), Math.max(0, index - 1)).disabled = components.length === 1;
+    box.append(grid, details, actions); row.box = box; return row;
+  });
+  $('part-rows').replaceChildren(...partRows.map(row => row.box));
+}
+function readParts() {
+  const numeric = input => input.value.trim() === '' ? NaN : Number(input.value);
+  return partRows.map(({ fields, rates }) => ({ name: fields.name.value, quantity: numeric(fields.quantity), gramsInput: numeric(fields.gramsInput),
+    printTimeInput: fields.printTimeInput.value, batchInputMode: fields.batchInputMode.value, wastePct: numeric(fields.wastePct),
+    postMinutes: numeric(fields.postMinutes),
+    // A blank rate means "use the order's rate"; unreadable text must block the quote, not silently fall back.
+    rates: Object.fromEntries(Object.entries(rates).filter(([, input]) => input.value.trim() !== '' || input.validity.badInput)
+      .map(([key, input]) => [key, numeric(input)])) }));
+}
+function changeParts(change, focusIndex) {
+  const components = readParts(); change(components);
+  renderParts(components); updateFromForm(); partRows[focusIndex]?.fields.name.focus();
 }
 function readForm() {
-  const draft = { ...state, job: { ...state.job }, settings: { ...state.settings }, profile: { ...state.profile } };
+  const draft = { ...state, job: { ...state.job }, settings: { ...state.settings }, profile: { ...state.profile }, components: readParts() };
   for (const { input, scope, key, type } of controls) {
+    if (partRows.length && SINGLE_ONLY.has(key)) continue;
     draft[scope][key] = type === 'checkbox' ? input.checked
       : type === 'number' || key === 'complexity' ? (input.value.trim() === '' ? NaN : Number(input.value)) : input.value;
   }
@@ -112,13 +181,14 @@ function pairs(target, rows) {
     return row;
   }));
 }
+const orderSize = q => `${q.quantity} ${q.quantity === 1 ? 'piece' : 'pieces'} · ${q.components.length} different ${q.components.length === 1 ? 'part' : 'parts'}`;
 function render(next = state) {
   showMode();
   let quote;
   try {
-    quote = calculate(next.job, next.settings); validateProfile(next.profile); valid = true;
+    quote = calculateOrder(next); validateProfile(next.profile); valid = true;
     $('validation-error').hidden = true;
-    $('parsed-time').textContent = `Parsed time: ${parseHours(next.job.printTimeInput).toFixed(2)} hr · ${quote.totalHours.toFixed(2)} hr for the order`;
+    $('parsed-time').textContent = quote.components ? `Parsed time: ${quote.totalHours.toFixed(2)} hr for the order` : `Parsed time: ${parseHours(next.job.printTimeInput).toFixed(2)} hr · ${quote.totalHours.toFixed(2)} hr for the order`;
   } catch (error) {
     valid = false;
     $('validation-error').hidden = false; $('validation-error').textContent = error.message;
@@ -128,12 +198,13 @@ function render(next = state) {
     closeCustomerQuote();
   }
   for (const id of ['save-quote', 'copy-summary', 'customer-quote-open', 'export-backup', 'export-packet', 'download-backup']) $(id).disabled = !valid;
-  $('batch-note').textContent = !next.job.batchEnabled ? 'Single part · batch pricing is off. Quantity is retained for later use.'
+  $('batch-note').textContent = next.components.length ? 'Several parts: each part has its own grams, time and quantity. Design, overhead, file cost, fulfillment, markup, minimum, rounding and fees apply once to the whole order.'
+    : !next.job.batchEnabled ? 'Single part · batch pricing is off. Quantity is retained for later use.'
     : next.job.batchInputMode === 'wholeBatch' ? 'Whole batch: entered grams and time are plate totals. Only post-processing scales per part.'
       : 'Per part: entered grams and time are multiplied by quantity. Design and fixed overhead apply once.';
   if (!quote) return;
   $('customer-price').textContent = money(quote.customerPays);
-  $('unit-price').textContent = `${quote.quantity} ${quote.quantity === 1 ? 'part' : 'parts'} · ${money(quote.unitPrice)} average price / part`;
+  $('unit-price').textContent = quote.components ? orderSize(quote) : `${quote.quantity} ${quote.quantity === 1 ? 'part' : 'parts'} · ${money(quote.unitPrice)} average price / part`;
   $('quote-meta').replaceChildren(...[['Net target', quote.netTarget], ['Payment fee estimate', quote.fee], ['Estimated net received', quote.netReceived]].map(([label, amount]) => {
     const p = element('p'); p.append(element('span', label), element('b', money(amount))); return p;
   }));
@@ -141,11 +212,19 @@ function render(next = state) {
     ['Design / setup · once', money(quote.design)], ['Post-processing · all parts', money(quote.post)], ['Overhead · once', money(quote.overhead)],
     ['External design / file', money(quote.acquisition)], ['Production subtotal', money(quote.production), true],
     ['Fulfillment · whole order', money(quote.fulfillment)], ['Total order cost', money(quote.totalCost), true]]);
-  pairs('allocation', [['First part · allocated production', money(quote.firstAllocated)], ['Additional part · allocated production', money(quote.additionalAllocated)],
+  $('allocation-title').textContent = quote.components ? 'Cost and price by part' : 'Batch cost allocation';
+  $('allocation-help').textContent = quote.components
+    ? 'Direct cost is that part’s material, electricity, machine and post-processing for all its pieces. Its price is a share of the order total in proportion to direct cost.'
+    : 'Production costs only; fulfillment is separate. Plate costs are divided evenly for this view. Allocated costs are not marginal costs.';
+  if (quote.components) pairs('allocation', [...quote.components.flatMap((part, i) => [
+    [`${part.name} × ${part.quantity}${Object.keys(next.components[i].rates).length ? ' · own rates' : ''}`, money(part.allocatedSellingPrice), true],
+    ['Direct cost', money(part.directCost)], ['Filament incl. waste · time', `${part.totalGrams.toFixed(2)} g · ${part.totalHours.toFixed(2)} hr`]]),
+    ['Shared order costs', money(quote.sharedCost), true], ['Total material incl. waste', `${quote.totalGrams.toFixed(2)} g`]]);
+  else pairs('allocation', [['First part · allocated production', money(quote.firstAllocated)], ['Additional part · allocated production', money(quote.additionalAllocated)],
     ['Average cost incl. fulfillment', money(quote.averageCost)], ['Total material incl. waste', `${quote.totalGrams.toFixed(2)} g`]]);
   pairs('diagnostic-values', [['Electricity / machine', `${money(next.settings.kwhRate)}/kWh · ${money(next.settings.machineRatePerHr)}/h`],
     ['Labor rate / complexity', `${money(next.settings.laborRate)}/h · ×${next.job.complexity}`],
-    ['Design / post minutes', `${next.job.designMinutes} once · ${next.job.postMinutes}/part`],
+    ['Design / post minutes', `${next.job.designMinutes} once · ${quote.components ? 'set per part' : `${next.job.postMinutes}/part`}`],
     ['Overhead / acquisition', `${money(quote.overhead)} · ${money(quote.acquisition)}`], ['Acquisition allocation', next.job.acquisitionMode],
     ['Markup / minimum', `${next.settings.markupPct}% · ${money(next.settings.minPrice)}`],
     ['Rounding increment', next.settings.roundTo ? money(next.settings.roundTo) : 'Whole cents'],
@@ -177,10 +256,14 @@ function buildCustomerQuote(next, q) {
   const table = element('table'), thead = element('thead'), headRow = element('tr');
   for (const title of ['Description', 'Qty', 'Unit price', 'Amount']) headRow.append(element('th', title));
   thead.append(headRow);
-  const body = element('tbody'), line = element('tr');
-  line.append(element('td', next.job.jobName || 'Custom 3D printed part'), element('td', String(q.quantity)),
-    element('td', money(q.unitPrice)), element('td', money(q.customerPays)));
-  body.append(line);
+  const body = element('tbody');
+  const lines = q.components ? q.components.map(part => [part.name, part.quantity, part.allocatedSellingPrice])
+    : [[next.job.jobName || 'Custom 3D printed part', q.quantity, q.customerPays]];
+  for (const [title, quantity, amount] of lines) {
+    const line = element('tr');
+    line.append(element('td', title), element('td', String(quantity)), element('td', money(amount / quantity)), element('td', money(amount)));
+    body.append(line);
+  }
   const foot = element('tfoot'), totalRow = element('tr'), label = element('td', 'Total (USD)');
   label.colSpan = 3; totalRow.append(label, element('td', money(q.customerPays))); foot.append(totalRow);
   if (p.depositPct > 0) {
@@ -193,9 +276,12 @@ function buildCustomerQuote(next, q) {
     }
   }
   table.append(thead, body, foot);
-  const parts = [head, table];
-  if (q.quantity > 1 && Math.round(q.unitPrice * 100) * q.quantity !== Math.round(q.customerPays * 100)) {
-    parts.push(element('p', 'Unit price is the order total divided by quantity, rounded to the cent. The total above is the price of the full order.', 'cq-note'));
+  const parts = [head];
+  if (q.components && next.job.jobName) parts.push(element('p', next.job.jobName, 'cq-job'));
+  parts.push(table);
+  const uneven = lines.some(([, quantity, amount]) => Math.round(amount / quantity * 100) * quantity !== Math.round(amount * 100));
+  if (uneven) {
+    parts.push(element('p', q.components ? 'Unit prices are rounded to the cent. The amounts and total above are exact.' : 'Unit price is the order total divided by quantity, rounded to the cent. The total above is the price of the full order.', 'cq-note'));
   }
   if (p.showJobNotes && next.job.jobNotes) parts.push(element('h3', 'Notes'), element('p', next.job.jobNotes, 'cq-text'));
   if (p.quoteTerms) parts.push(element('h3', 'Terms'), element('p', p.quoteTerms, 'cq-text'));
@@ -211,13 +297,13 @@ function updateFromForm() {
 }
 function renderHistory() {
   const articles = state.quotes.map(quote => {
-    const result = calculate(quote.job, quote.settings), article = element('article');
+    const result = calculateOrder(quote), article = element('article');
     article.append(element('h3', quote.job.jobName || 'Untitled job'), element('strong', money(result.customerPays)),
-      element('p', `${result.quantity} parts · ${quote.job.batchInputMode} · ${quote.createdAt}`));
+      element('p', `${result.components ? orderSize(result) : `${result.quantity} parts · ${quote.job.batchInputMode}`} · ${quote.createdAt}`));
     const open = element('button', 'Reopen quote'); open.type = 'button';
     open.addEventListener('click', () => {
       if (!window.confirm('Replace the current job and pricing settings with this saved quote?')) return;
-      state = { ...state, job: { ...quote.job }, settings: { ...quote.settings } };
+      state = { ...state, job: { ...quote.job }, settings: { ...quote.settings }, components: structuredClone(quote.components) };
       fillForm(state); render(); persist(); $('job-form').scrollIntoView({ behavior: 'smooth' });
     });
     article.append(open); return article;
@@ -239,18 +325,36 @@ for (const button of document.querySelectorAll('[data-mode]')) button.addEventLi
 $('job-form').addEventListener('submit', event => event.preventDefault());
 $('new-job').addEventListener('click', () => {
   if (!window.confirm('Start a new job? Current unsaved inputs will be replaced. Saved quotes and shop settings stay.')) return;
-  state.job = { ...DEFAULT_JOB }; fillForm(state); render(); persist();
+  state.job = { ...DEFAULT_JOB }; state.components = []; fillForm(state); render(); persist();
 });
+$('multipart-enabled').addEventListener('change', () => {
+  const box = $('multipart-enabled');
+  if (box.checked) {
+    updateFromForm();
+    if (!valid) { box.checked = false; $('action-status').textContent = 'Fix the message above first, then add more parts.'; return; }
+    // Start from the job already entered, so turning this on never changes the price.
+    const job = state.job;
+    renderParts([{ name: job.jobName.trim().slice(0, 120) || 'Part 1', quantity: job.batchEnabled ? job.quantity : 1, gramsInput: job.gramsInput,
+      printTimeInput: job.printTimeInput, batchInputMode: job.batchInputMode, wastePct: job.wastePct, postMinutes: job.postMinutes, rates: {} }]);
+  } else {
+    if (!window.confirm('Go back to a single part? The parts list for this job will be removed. Saved quotes are not affected.')) { box.checked = true; return; }
+    renderParts([]);
+  }
+  updateFromForm();
+});
+$('add-part').addEventListener('click', () => changeParts(list => list.push({ name: `Part ${list.length + 1}`, quantity: 1, gramsInput: 0,
+  printTimeInput: '0', batchInputMode: 'perPart', wastePct: DEFAULT_JOB.wastePct, postMinutes: 0, rates: {} }), partRows.length));
 $('save-quote').addEventListener('click', () => {
   updateFromForm(); if (!valid) return;
-  state.quotes = [{ id: crypto.randomUUID(), createdAt: new Date().toISOString(), job: { ...state.job }, settings: { ...state.settings } }, ...state.quotes].slice(0, 100);
+  state.quotes = [{ id: crypto.randomUUID(), createdAt: new Date().toISOString(), job: { ...state.job }, settings: { ...state.settings }, components: structuredClone(state.components) }, ...state.quotes].slice(0, 100);
   persist(); renderHistory(); $('action-status').textContent = 'Quote saved. The latest 100 full quotes are retained; copy backups for a longer history. View quotes in Operator mode.';
 });
 $('copy-summary').addEventListener('click', async () => {
   updateFromForm(); if (!valid) return;
-  const q = calculate(state.job, state.settings);
+  const q = calculateOrder(state);
   const summary = [`Print Shop Calculator — ${state.job.jobName || 'Untitled job'}`, `Customer total: ${money(q.customerPays)} USD`,
-    `Quantity: ${q.quantity} · ${state.job.batchInputMode} · average ${money(q.unitPrice)}/part`,
+    q.components ? [`Order: ${orderSize(q)}`, ...q.components.map(part => `- ${part.name} × ${part.quantity}: ${money(part.allocatedSellingPrice)} (direct cost ${money(part.directCost)})`)].join('\n')
+      : `Quantity: ${q.quantity} · ${state.job.batchInputMode} · average ${money(q.unitPrice)}/part`,
     `Order cost: ${money(q.totalCost)} · net target ${money(q.netTarget)}`, `Payment fee estimate: ${money(q.fee)} · net received ${money(q.netReceived)}`,
     `Filament incl. waste: ${q.totalGrams.toFixed(2)} g · print duration: ${q.totalHours.toFixed(2)} h`, state.job.jobNotes].filter(Boolean).join('\n');
   $('summary-area').value = summary; $('summary-section').hidden = false; await copy(summary, 'action-status');
@@ -297,7 +401,7 @@ $('customer-quote-open').addEventListener('click', () => {
   updateFromForm(); if (!valid) return;
   quoteDate = new Date(); quoteRef = newQuoteRef(quoteDate);
   $('customer-quote').hidden = false; document.body.classList.add('quote-open');
-  buildCustomerQuote(state, calculate(state.job, state.settings));
+  buildCustomerQuote(state, calculateOrder(state));
   $('customer-quote').scrollIntoView({ behavior: 'smooth' });
 });
 $('customer-quote-close').addEventListener('click', closeCustomerQuote);
